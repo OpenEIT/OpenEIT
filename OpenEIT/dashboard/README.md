@@ -3,19 +3,17 @@ OpenEIT Dashboard
 
 Visualization dashboard for OpenEIT.
 
-## Requirements
-```
-Python 3.6.1+
-```
-
 ## Install
+Dependencies are listed in the `requirements.txt` at the repository root.
+From the repository root:
 ```
-pip -r requirements.txt
+pip install -r requirements.txt
 ```
 
 ## Run
+From the repository root:
 ```
-python run.py
+python app.py
 ```
 
 ## How to add more visualizations

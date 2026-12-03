@@ -19,18 +19,13 @@ NAME = 'eit_dash'
 VERSION = '0.1.0'
 AUTHOR = 'Jean Rintoul'
 LICENSE = 'LICENSE'
-INSTALL_REQUIRES = [
-    'imageio==2.4.1',
-    'matplotlib==2.1.1',
-    'numpy==1.16.2',
-    'pyserial==3.4',
-    'scikit-image==0.14.2',
-    'scipy==1.2.1',
-    'six==1.11.0',
-    'Adafruit-BluefruitLE==0.9.10',
-    'dash==0.42.0',
-    'PyObjC==5.1; sys_platform=="darwin"'
-]
+
+def read_requirements(path='requirements.txt'):
+    with io.open(path, encoding='utf8') as requirements_file:
+        without_comments = [line.split('#')[0].strip() for line in requirements_file]
+    return [requirement for requirement in without_comments if requirement]
+
+INSTALL_REQUIRES = read_requirements()
 
 
 setup(
