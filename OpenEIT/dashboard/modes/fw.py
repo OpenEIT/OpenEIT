@@ -183,17 +183,22 @@ class FWgui(object):
         def mode(n):
             m = self.controller.serial_getmode()
             if 'a' in m:
-                return 'time series mode'
+                text = 'time series mode'
             elif 'b' in m:
-                return 'bioimpedance spectroscopy mode'
+                text = 'bioimpedance spectroscopy mode'
             elif 'c' in m:
-                return '8 electrode imaging mode'
+                text = '8 electrode imaging mode'
             elif 'd' in m:
-                return '16 electrode imaging mode'   
+                text = '16 electrode imaging mode'
             elif 'e' in m:
-                return '32 electrode imaging mode'                                                 
-            else: 
-                return 'another mode'         
+                text = '32 electrode imaging mode'
+            else:
+                text = 'another mode'
+            fw = self.controller.serial_getfwinfo()
+            if fw:
+                text += ' | firmware {} ({}), board in mode {}, {} values per line'.format(
+                    fw.get('fw', '?'), fw.get('git', '?'), fw.get('mode', '?'), fw.get('n', '?'))
+            return text
 
         @self.app.callback(
             Output(component_id='connectbuttonfw', component_property='children'),
