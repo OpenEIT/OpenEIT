@@ -83,7 +83,10 @@ class FilePlaybackDash(PlaybackStrategy):
 
         res = []
         for line in string.splitlines():
+            # spectroscopy recordings separate values with ';', imaging recordings with ','
             data = OpenEIT.backend.serialhandler.parse_any_line(line,'b')
+            if data is None:
+                data = OpenEIT.backend.serialhandler.parse_any_line(line,'e')
             #data = OpenEIT.backend.parse_line(line)
             if data is not None:
                 res.append(data)
