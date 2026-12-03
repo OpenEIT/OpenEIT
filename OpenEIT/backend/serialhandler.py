@@ -176,6 +176,14 @@ class SerialHandler:
             class LineReader(serial.threaded.LineReader):
 
                 TERMINATOR = b'\n'
+                def data_received(self, data):
+                    # Firmware may end lines with \r, \n or \r\n - treat any of them as a line end.
+                    self.buffer.extend(data.replace(b'\r', b'\n'))
+                    while b'\n' in self.buffer:
+                        packet, self.buffer = self.buffer.split(b'\n', 1)
+                        if packet.strip():
+                            self.handle_packet(bytes(packet))
+
 
                 def connection_made(self, transport):
                     serialhandler._connected = True
