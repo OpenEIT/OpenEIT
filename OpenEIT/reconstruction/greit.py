@@ -66,7 +66,7 @@ class GreitReconstruction:
                 self.baseline_flag = 0 
             f1 = np.array(data)
             self.ds = self.eit.solve(f1, self.f0,normalize=False)
-            self.gx, self.gy, self.ds = self.eit.mask_value(self.ds, mask_value=np.NAN)
+            self.gx, self.gy, self.ds = self.eit.mask_value(self.ds, mask_value=np.nan)
             self.img = np.real(self.ds)
 
         except RuntimeError as err:

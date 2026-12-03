@@ -369,7 +369,8 @@ class Tomogui(object):
                 print(selected_electrodes)
 
                 # change the setting in firmware. 
-                if self.connected: 
+                # self.connected is also True while playing back a file
+                if self.controller.serial_handler.is_connected():
                     if int(selected_electrodes) == 8: 
                         value = 'c'
                     elif int(selected_electrodes) == 16: 
@@ -378,7 +379,11 @@ class Tomogui(object):
                         value = 'e'
                     data_to_send = str(value) + '\n'
                     self.controller.serial_write(data_to_send,selected_algorithm)
-
+                else:
+                    # no device (e.g. playing back a file): serial_write isn't
+                    # called, so rebuild the reconstruction worker directly.
+                    self.controller.update_algorithm(selected_algorithm, int(selected_electrodes))
+                
                 self.algorithm  = selected_algorithm
                 self.n_el       = int(selected_electrodes)
                 # if the algorithm setting is change, we need to re-initialize the whole thing. 

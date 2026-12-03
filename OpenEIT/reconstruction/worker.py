@@ -13,7 +13,6 @@ import itertools
 import time
 import threading
 import numpy as np
-
 from .bp import BpReconstruction
 from .jac import JacReconstruction
 from .greit import GreitReconstruction
@@ -56,9 +55,7 @@ class ReconstructionWorker(threading.Thread):
         elif self._algorithm  == 'greit':
             self._reconstruction = GreitReconstruction(n_el)
         elif 'jac' in self._algorithm:
-            # resetting for new number of electrodes. 
             self._reconstruction = JacReconstruction(n_el)
-            self._reconstruction.reset(n_el)
 
     def baseline(self):
         self._baseline = 1

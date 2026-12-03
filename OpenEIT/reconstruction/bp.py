@@ -33,7 +33,7 @@ class BpReconstruction:
     def __init__(self,n_el):
         # setup EIT scan conditions
         self.img = []
-        self.baseline_flag = 0
+        self.baseline_flag = 1
         self.n_el = n_el # number of electrodes. 
         self.step = 1 
         self.el_dist = int(self.n_el/2) # random initialize number 
