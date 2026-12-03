@@ -81,6 +81,31 @@ def parse_any_line(line, mode):
     return items
 
 
+STATUS_PREFIX = '#OpenEIT'
+
+
+def parse_status_line(line):
+    """Parse a firmware status line into a dict, or return None.
+
+    Firmware 2.0.0+ prints, at boot, after each mode change and on 'v':
+        #OpenEIT fw=2.0.0 git=5eff0ee mode=d n=192
+    n is the number of values per data line in that mode.
+    """
+    line = line.strip()
+    if not line.startswith(STATUS_PREFIX):
+        return None
+    info = {}
+    for token in line[len(STATUS_PREFIX):].split():
+        if '=' in token:
+            key, value = token.split('=', 1)
+            info[key] = value
+    try:
+        info['n'] = int(info['n'])
+    except (KeyError, ValueError):
+        info['n'] = None
+    return info
+
+
 class SerialHandler:
 
     def __init__(self, queue):
@@ -94,6 +119,9 @@ class SerialHandler:
         self._bytestream = ''
         # self._data_type = data_type
         self._mode = 'd' # mode
+        # Firmware status (from the "#OpenEIT ..." line); empty for older firmware.
+        self.fw_info = {}
+        self._dropped_frames = 0
 
         self.raw_text = 'streamed data'
         if platform == "darwin_xx":
@@ -130,6 +158,35 @@ class SerialHandler:
 
     def getmode(self):
         return self._mode
+
+    def get_fw_info(self):
+        return dict(self.fw_info)
+
+    def handle_status_or_data(self, line):
+        """Handle one received line: a status line updates fw_info, a data
+        line is parsed and queued if its length matches the firmware's n."""
+        info = parse_status_line(line)
+        if info is not None:
+            if info != self.fw_info:
+                logger.info('firmware status: %s', line.strip())
+            self.fw_info = info
+            self._dropped_frames = 0
+            return None
+
+        res = parse_any_line(line, self._mode)
+        if res is None:
+            return None
+
+        expected = self.fw_info.get('n')
+        fw_mode = self.fw_info.get('mode')
+        if expected and fw_mode and fw_mode in self._mode and len(res) != expected:
+            self._dropped_frames += 1
+            if self._dropped_frames == 1 or self._dropped_frames % 100 == 0:
+                logger.warning('dropped frame with %d values; firmware %s mode %s sends %d '
+                               '(%d dropped so far)', len(res), self.fw_info.get('fw'),
+                               fw_mode, expected, self._dropped_frames)
+            return None
+        return res
 
     def getbytes(self):
         return self._bytestream
@@ -189,6 +246,12 @@ class SerialHandler:
                     serialhandler._connected = True
                     super().connection_made(transport)
                     logger.info('connection made now')
+                    # Ask the firmware for its status line. Firmware before 2.0.0
+                    # ignores 'v'.
+                    try:
+                        transport.write(b'v\n')
+                    except Exception as err:
+                        logger.warning('could not request firmware status: %s', err)
 
                 def handle_line(self, line):
                     # XXX: we should not record the raw stream but the
@@ -202,7 +265,7 @@ class SerialHandler:
                             # serialhandler._record_file.write(line + "\n")
                             serialhandler._bytestream = serialhandler._bytestream + line + '\n'
                     
-                    res = parse_any_line(line,serialhandler._mode)
+                    res = serialhandler.handle_status_or_data(line)
                     if res is not None:
                         serialhandler._queue.put(res)
 

@@ -189,7 +189,8 @@ class Timeseriesgui(object):
             nsperg = NSPERG
             if len(self.y) < NSPERG:
                 nsperg = len(self.y)
-            self.freqs, self.psd = signal.welch(self.y,
+            # Newer SciPy needs an array here, not a list.
+            self.freqs, self.psd = signal.welch(np.asarray(self.y, dtype=float),
                                                 nperseg=nsperg,
                                                 fs=SAMPLING_FREQUENCY)
 

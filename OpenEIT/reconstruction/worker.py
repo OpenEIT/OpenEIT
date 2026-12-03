@@ -12,6 +12,7 @@ import logging
 import itertools
 import time
 import threading
+import queue
 import numpy as np
 from .bp import BpReconstruction
 from .jac import JacReconstruction
@@ -85,30 +86,41 @@ class ReconstructionWorker(threading.Thread):
         self._running = True
 
     def run(self):
-        # TODO: add time tracking here!
-        while self._running:
-            if self._input_queue is not None:             
-                data = np.array(self._input_queue.get())
-                # preprocess the data to exclude zero values? 
-                data = [1.0 if x == 0 else x for x in data]
+        # The thread lives for the whole session. stop_reconstructing() only
+        # pauses it: a Python thread whose run() has returned can't be
+        # restarted, which used to leave imaging dead after switching to time
+        # series or spectroscopy and back.
+        while True:
+            if not self._running or self._input_queue is None:
+                time.sleep(0.05)
+                continue
+            try:
+                item = self._input_queue.get(timeout=0.1)
+            except queue.Empty:
+                continue
+            if not self._running:
+                continue
 
-                if len(data) > 1:
+            data = np.array(item)
+            # preprocess the data to exclude zero values?
+            data = [1.0 if x == 0 else x for x in data]
 
-                    if self._baseline == 1: 
-                        self._reconstruction.update_reference(data)
-                        self._baseline = 0
+            if len(data) <= 1:
+                # time-series value, not an imaging frame: ignore it
+                continue
 
-                    try:
-                        before = time.time()
-                        img = self._reconstruction.eit_reconstruction(data)
-                        logger.info("reconstruction time: %.2f", time.time() - before)
-                    except Exception as err:
-                        # e.g. frame length doesn't match the electrode count:
-                        # skip this frame instead of killing the worker thread.
-                        logger.warning('reconstruction error (frame of %d values skipped): %s', len(data), err)
-                    else:
-                        self._output_queue.put(img)
-                else: 
-                    print ('forcing stop reconstruct')
-                    self._running = False
+            if self._baseline == 1:
+                self._reconstruction.update_reference(data)
+                self._baseline = 0
+
+            try:
+                before = time.time()
+                img = self._reconstruction.eit_reconstruction(data)
+                logger.info("reconstruction time: %.2f", time.time() - before)
+            except Exception as err:
+                # e.g. frame length doesn't match the electrode count:
+                # skip this frame instead of killing the worker thread.
+                logger.warning('reconstruction error (frame of %d values skipped): %s', len(data), err)
+            else:
+                self._output_queue.put(img)
 

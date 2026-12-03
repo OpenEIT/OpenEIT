@@ -274,7 +274,15 @@ class Controller:
     def return_line(self):
         return self.serial_handler.return_last_line()
 
+    def serial_getfwinfo(self):
+        return self.serial_handler.get_fw_info()
+
     def serial_write(self, text, algorithm = 'jac'):
+        # 'v' only asks the firmware for its status line; it is not a mode.
+        if text.strip() == 'v':
+            self.serial_handler.write(text)
+            return
+
         self._algorithm = algorithm
 
         self.serial_handler.write(text)
