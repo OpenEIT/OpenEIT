@@ -4,6 +4,7 @@
 # Distributed under the (new) CC BY-NC-SA 4.0 License. See LICENSE.txt for more info.
 
 """
+import base64
 import logging
 import os
 import dash
@@ -147,6 +148,32 @@ class FWgui(object):
                     style={'width': '60%'}
                 ),
                 html.P('a:Time Series, b: Bioimpedance Spectroscopy, c: 8 electrode EIT, d: 16 electrode EIT, e: 32 electrode EIT'),
+
+                # firmware update over the USB cable (needs the Spectra bootloader)
+                html.Hr(),
+                html.H5('Firmware update'),
+                html.P('Choose a firmware file built for the bootloader '
+                       '(Firmware repo: make BOOTLOADER=1, then gcc/build_app/openeit.hex). '
+                       'The dashboard pauses the connection, updates the board over USB, '
+                       'and reconnects.'),
+                dcc.Upload(
+                    id='fw-upload',
+                    children=html.Div(['Drop a .hex file here, or ', html.A('choose one')]),
+                    multiple=False,
+                    style={'width': '60%', 'height': '50px', 'lineHeight': '50px',
+                           'borderWidth': '1px', 'borderStyle': 'dashed',
+                           'borderRadius': '5px', 'textAlign': 'center'},
+                ),
+                html.Div(id='fw-file', style={'margin': '8px 0'}),
+                html.Button(children='Update firmware', id='fw-update-button',
+                            className='btn btn-outline-dark'),
+                html.Div(id='fw-start-ack', style={'display': 'none'}),
+                html.Div([
+                    html.Progress(id='fw-progress', value='0', max='1',
+                                  style={'width': '60%', 'display': 'none'}),
+                    html.Div(id='fw-update-status'),
+                ], style={'margin': '8px 0'}),
+
                 dcc.Interval(
                     id='interval-component',
                     interval=PLOT_REFRESH_INTERVAL,
@@ -176,6 +203,42 @@ class FWgui(object):
                     return data_to_send
 
             return 'connect to send data'
+
+        @self.app.callback(
+            Output('fw-file', 'children'),
+            [Input('fw-upload', 'contents')],
+            [State('fw-upload', 'filename')],
+            prevent_initial_call=True)
+        def firmware_file(contents, filename):
+            if contents is None:
+                return ''
+            data = base64.b64decode(contents.split(',', 1)[1])
+            ok, text = self.controller.firmware.load(filename or 'file', data)
+            return html.Span(text, style={'color': 'green' if ok else 'red'})
+
+        @self.app.callback(
+            Output('fw-start-ack', 'children'),
+            [Input('fw-update-button', 'n_clicks')],
+            prevent_initial_call=True)
+        def firmware_start(n_clicks):
+            self.controller.firmware.start()
+            return str(n_clicks)
+
+        @self.app.callback(
+            [Output('fw-update-status', 'children'),
+             Output('fw-progress', 'value'),
+             Output('fw-progress', 'max'),
+             Output('fw-progress', 'style'),
+             Output('fw-update-button', 'disabled')],
+            [Input('interval-component', 'n_intervals'),
+             Input('fw-start-ack', 'children')])
+        def firmware_status(n, ack):
+            st = self.controller.firmware.status()
+            running = st['state'] == 'running'
+            colour = {'error': 'red', 'done': 'green'}.get(st['state'], 'black')
+            bar = {'width': '60%', 'display': 'block' if running and st['total'] else 'none'}
+            return (html.Span(st['message'], style={'color': colour}),
+                    str(st['done']), str(max(st['total'], 1)), bar, running)
 
         @self.app.callback(
             Output('current_mode', 'children'),

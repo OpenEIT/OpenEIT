@@ -10,6 +10,7 @@ import queue
 import os
 import OpenEIT.reconstruction
 import OpenEIT.backend
+from OpenEIT.backend.firmware_update import FirmwareUpdater
 logger = logging.getLogger(__name__)
 
 # PORT = 8050
@@ -166,6 +167,9 @@ class Controller:
 
         # instantiate the serial handler. It should be instantiated knowing what sort of data it is expecting. 
         self.serial_handler = OpenEIT.backend.SerialHandler(self._data_queue)
+
+        # firmware updates over the serial cable (Spectra bootloader)
+        self.firmware = FirmwareUpdater(self)
 
 
     def configure(self, *, initial_port=None, virtual_tty=False,

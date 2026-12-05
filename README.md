@@ -77,6 +77,15 @@ The dashboard can connect to the SPECTRA device via Bluetooth or Serial connecti
 </p>
 
 
+## Updating the Spectra firmware
+
+The **Control** page has a **Firmware update** section. It updates the board over the same USB cable, with no J-Link. It needs a board that has the Spectra bootloader installed. That is a one-time J-Link install; see `bootloader/README.md` in the Firmware repo.
+
+1. Choose the firmware file. This is `gcc/build_app/openeit.hex` from the Firmware repo, built with `make BOOTLOADER=1`. The dashboard checks the file and refuses one built without the bootloader option.
+2. Press **Update firmware**. If the dashboard is connected, it disconnects, updates the board (erase, write, CRC check), then reconnects and puts the board back in the mode it was in. If it isn't connected, it finds the board's USB port by itself.
+
+An interrupted update leaves the board waiting in its bootloader. Pressing **Update firmware** again finishes the job.
+
 In the root OpenEIT folder there are a couple of extra scripts which are helpful when doing analysis. 
 
 # offline.py 
