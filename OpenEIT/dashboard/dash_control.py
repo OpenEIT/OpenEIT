@@ -19,6 +19,7 @@ from .modes import imaging
 from .modes import fw
 from .modes import raw
 from OpenEIT.backend import recording
+from OpenEIT.backend import board_modes as modes
 from flask import send_from_directory
 import os
 import urllib
@@ -167,9 +168,17 @@ class runGui(object):
         @self.app.callback(Output('page-content', 'children'),
                       [Input('url', 'pathname')])
         def display_page(pathname):
-            # leaving the Raw tab puts the board back in the imaging mode it was in
+            # each function tab puts the board in its mode (not while recording or
+            # playing back a file); the Raw tab enters h itself when it captures
+            tab_mode = {'/TimeSeries': modes.TIME_SERIES, '/Spectroscopy': modes.SPECTROSCOPY,
+                        '/Imaging': self.controller.imaging_mode}.get(pathname)
             if pathname != '/Raw':
-                self.raw_display.leave()
+                # leaving the Raw tab: back to imaging, unless the next tab sets a mode
+                self.raw_display.leave(restore=tab_mode is None)
+            if tab_mode:
+                self.controller.set_board_mode(tab_mode)
+            if pathname == '/Imaging':
+                self.imaging_display.sync_dropdowns()
             layout = html.Div([self.fwlayout]) #page_not_found.layout
             for mode in mode_names:
                 if pathname == mode.url:
@@ -191,19 +200,27 @@ class runGui(object):
 
  
         @self.app.callback(Output('navbar-links', 'children'),
-                      [Input('url', 'pathname')])
-        def display_nav(pathname):
+                      [Input('url', 'pathname'),
+                       Input('recordbutton', 'children')])
+        def display_nav(pathname, record_label):
+            # while recording, the other function tabs are greyed out so the mode stays put
+            recording = self.controller.serial_handler.recording
             navbar_links = []
             modes = mode_names
             for mode in modes:
                 # print (mode.name)
                 class_name = 'btn btn-outline-light'
+                style = {}
                 if mode and mode.url == pathname:
                     class_name = 'btn btn-light'
+                elif recording and mode.name != 'Control':
+                    class_name += ' disabled'
+                    style = {'pointer-events': 'none', 'opacity': 0.4}
                 link = dcc.Link(
                     mode.name,
                     id='{}-button'.format(mode.id),
                     className=class_name,
+                    style=style,
                     href=mode.url)
                 navbar_links.append(link)
 

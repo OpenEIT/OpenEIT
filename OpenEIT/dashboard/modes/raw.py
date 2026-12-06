@@ -33,14 +33,15 @@ from dash import dcc, html
 from dash.dependencies import Input, Output, State
 
 from OpenEIT.backend import recording
+from OpenEIT.backend import board_modes as modes
 
 logger = logging.getLogger(__name__)
 
 N_ELECTRODES = 32
-RAW_MODE = 'h'
+RAW_MODE = modes.RAW
 RAW_MODE_FW = (2, 8, 0)
-IMAGING_MODES = 'cde'
-DEFAULT_IMAGING = 'd'
+IMAGING_MODES = modes.IMAGING_MODES
+DEFAULT_IMAGING = modes.DEFAULT_IMAGING
 MAX_SAMPLES = 2048                 # firmware limit for one 'r' capture
 CLIP_CODES = 32700                 # within 68 codes of full scale
 # ADC scale: 3.6 V span over 16 bits after an input gain of 1.5, as in the
@@ -163,16 +164,17 @@ class RawGui(object):
         while time.time() < t_end:
             fw = self.controller.serial_getfwinfo()
             if fw.get('mode') == RAW_MODE:
-                self.return_mode = before if before and before in IMAGING_MODES else DEFAULT_IMAGING
+                self.return_mode = before if before and before in IMAGING_MODES else self.controller.imaging_mode
                 return None
             time.sleep(0.05)
         return 'the board did not switch to raw capture mode (h)'
 
-    def leave(self):
-        """Called when another tab is shown: put the board back in imaging if this tab took it out."""
+    def leave(self, restore=True):
+        """Called when another tab is shown: put the board back in imaging if this tab took it out.
+        restore=False when the next tab sets the mode itself."""
         if self.return_mode is None or not self.connected:
             return
-        if self.controller.serial_getfwinfo().get('mode') == RAW_MODE:
+        if restore and self.controller.serial_getfwinfo().get('mode') == RAW_MODE:
             logger.info('leaving the Raw tab: back to imaging mode %s', self.return_mode)
             self.controller.serial_write(self.return_mode + '\n')
         self.return_mode = None

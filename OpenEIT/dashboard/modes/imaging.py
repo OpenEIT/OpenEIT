@@ -19,6 +19,7 @@ import matplotlib.cm as cm
 from flask import send_from_directory
 import serial.tools.list_ports
 import OpenEIT.dashboard
+from OpenEIT.backend import board_modes as modes
 import queue
 import numpy as np
 import base64
@@ -134,6 +135,21 @@ class Tomogui(object):
 
         return ([triplet[c] for triplet in simplices] for c in range(3))
 
+    def sync_dropdowns(self):
+        """Show the current algorithm and electrode count when the tab is opened again."""
+        def walk(node):
+            if getattr(node, 'id', None) == 'algorithm-dropdown':
+                node.value = self.controller.algorithm
+            elif getattr(node, 'id', None) == 'electrode-dropdown':
+                node.value = str(self.controller.n_el)
+            children = getattr(node, 'children', None)
+            if isinstance(children, (list, tuple)):
+                for c in children:
+                    walk(c)
+            elif children is not None and hasattr(children, 'to_plotly_json'):
+                walk(children)
+        walk(self.layout)
+
     def return_layout(self):
 
         self.layout = html.Div( [
@@ -165,6 +181,7 @@ class Tomogui(object):
                                 options=[{'label':name, 'value':name} for name in self.algorithms],
                                 placeholder = 'Select Algorithm',
                                 value = self.controller._algorithm,
+                                clearable = False,
                                 ),
                             ], className='btn-group',style={'width': '40%', 'display': 'inline-block','text-align': 'center'} ),
 
@@ -172,14 +189,11 @@ class Tomogui(object):
                             dcc.Dropdown(
                                 id='electrode-dropdown',
                                 options=[{'label':name, 'value':name} for name in self.n_electrodes],
-                                placeholder = 'Select Algorithm',
+                                placeholder = 'Electrodes',
                                 value = str(self.controller._n_el),
+                                clearable = False,
                                 ),
                             ], className='btn-group',style={'width': '30%', 'display': 'inline-block','text-align': 'center'} ),
-
-                            html.Div( [
-                            html.Button(children='Set', id='setmode', type='submit',className ='btn btn-outline-dark'),
-                            ], className='btn-group',style={'width': '20%', 'display': 'inline-block','text-align': 'center'} ),
 
                         ], style={'width': '70%', 'display': 'inline-block'} ),
 
@@ -345,56 +359,41 @@ class Tomogui(object):
             dash.dependencies.Output('algorithm_setting', 'children'),
             [dash.dependencies.Input('algorithm-dropdown', 'value'),
             dash.dependencies.Input('electrode-dropdown', 'value'),
-            dash.dependencies.Input('setmode', 'n_clicks')
             ], )
-        def update_output(selected_algorithm,selected_electrodes,n_clicks):
-            if n_clicks is None:            
-                c = self.controller.serial_getmode()
-                selected_algorithm = self.controller.algorithm
-                if 'c' in c:
-                    print ('8 electrode mode')
-                    selected_electrodes = '8'
-                elif 'd' in c:
-                    print ('16 electrode mode')
-                    selected_electrodes = '16'
-                elif 'e' in c:
-                    print ('32 electrode mode')
-                    selected_electrodes = '32'
-                else: 
-                    selected_electrodes = '- non-imaging mode'
-
-            if n_clicks is not None:
-                # this is getting called whenever we load it, which is a mistake. 
-                print(selected_algorithm)
-                print(selected_electrodes)
-
-                # change the setting in firmware. 
-                # self.connected is also True while playing back a file
-                if self.controller.serial_handler.is_connected():
-                    if int(selected_electrodes) == 8: 
-                        value = 'c'
-                    elif int(selected_electrodes) == 16: 
-                        value = 'd'
-                    else: # 32 electrodes
-                        value = 'e'
-                    data_to_send = str(value) + '\n'
+        def update_output(selected_algorithm,selected_electrodes):
+            # A change of either dropdown applies at once. The call when the tab is
+            # shown only reports (the tab has already put the board in its mode).
+            changed = (dash.callback_context.triggered_id is not None
+                       and selected_algorithm and selected_electrodes
+                       and (selected_algorithm != self.controller.algorithm
+                            or int(selected_electrodes) != self.controller.n_el))
+            if changed and self.controller.serial_handler.recording:
+                changed = False      # the mode stays as it is while recording
+            if changed:
+                # change the setting in firmware; only the electrode count needs the board
+                if (self.controller.serial_handler.is_connected()
+                        and int(selected_electrodes) != self.controller.n_el):
+                    value = modes.MODE_BY_N_EL[int(selected_electrodes)]
+                    data_to_send = value + '\n'
                     self.controller.serial_write(data_to_send,selected_algorithm)
                 else:
-                    # no device (e.g. playing back a file): serial_write isn't
-                    # called, so rebuild the reconstruction worker directly.
+                    # algorithm only, or no device (e.g. playing back a file):
+                    # rebuild the reconstruction worker directly.
                     self.controller.update_algorithm(selected_algorithm, int(selected_electrodes))
-                
-                self.algorithm  = selected_algorithm
-                self.n_el       = int(selected_electrodes)
-                # if the algorithm setting is change, we need to re-initialize the whole thing. 
+
+            # follow the controller (also when the mode was set elsewhere, e.g. a typed command)
+            if self.algorithm != self.controller.algorithm or self.n_el != self.controller.n_el:
+                self.algorithm  = self.controller.algorithm
+                self.n_el       = self.controller.n_el
+                # if the algorithm setting is change, we need to re-initialize the whole thing.
                 if self.algorithm  == 'greit':
                     self.gx,self.gy,self.ds = self.controller.greit_params()
                     self.img = self.ds # np.zeros((32,32),dtype=float)
-                else: 
+                else:
                     self.x,self.y,self.tri,self.el_pos = self.controller.plot_params()
-                    self.img = np.zeros(self.x.shape[0]) 
+                    self.img = np.zeros(self.x.shape[0])
 
-            return selected_algorithm+selected_electrodes
+            return '{} electrodes, {}'.format(self.controller.n_el, self.controller.algorithm)
 
         @self.app.callback(
                     Output("arunfile", "children"),

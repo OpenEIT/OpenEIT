@@ -77,6 +77,21 @@ The dashboard can connect to the SPECTRA device via Bluetooth or Serial connecti
 </p>
 
 
+Connect to the board on the **Control** tab. Each of the other tabs puts the board in its own mode when you
+open it: Time Series, Spectroscopy, Imaging (choose 8, 16 or 32 electrodes on the tab) and Raw. While
+recording, the mode stays as it is and the other tabs are greyed out; the Control tab is always available.
+The Control tab's command box sends any command to the board, for advanced use.
+
+## Tests
+
+The tests use a stand-in for the board, so they need neither a board nor a browser. From this folder:
+
+```
+python -m unittest discover tests
+```
+
+The firmware's mode letters are listed once, in `OpenEIT/backend/board_modes.py`.
+
 ## Recordings and EIDORS files
 
 Press **Record** in the top bar, then **Stop Recording**. The recording is saved in the `data` folder of

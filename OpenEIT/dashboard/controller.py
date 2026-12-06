@@ -11,6 +11,7 @@ import os
 import OpenEIT.reconstruction
 import OpenEIT.backend
 from OpenEIT.backend.firmware_update import FirmwareUpdater
+from OpenEIT.backend import board_modes as modes
 logger = logging.getLogger(__name__)
 
 # PORT = 8050
@@ -163,6 +164,7 @@ class Controller:
         self._image_queue = queue.Queue()
         self._algorithm   = 'jac'
         self._n_el        = 16
+        self.imaging_mode = modes.DEFAULT_IMAGING   # last imaging mode: the Imaging tab opens in it
         self.playback = None
 
         # instantiate the serial handler. It should be instantiated knowing what sort of data it is expecting. 
@@ -196,11 +198,9 @@ class Controller:
         self.image_reconstruct = OpenEIT.reconstruction.ReconstructionWorker()
 
         self._mode = self.serial_handler.getmode()
-        if 'a' in self._mode or 'b' in self._mode:
-            self._n_el = 16 # just to set it to something. 
-        elif 'd' in self._mode:
-            self._n_el = 16
-            self.update_algorithm(self._algorithm ,16)
+        if modes.mode_letter(self._mode) in modes.IMAGING_MODES:
+            self._n_el = modes.N_EL_BY_MODE[modes.mode_letter(self._mode)]
+            self.update_algorithm(self._algorithm, self._n_el)
 
         self.image_reconstruct.start()
 
@@ -281,36 +281,30 @@ class Controller:
     def serial_getfwinfo(self):
         return self.serial_handler.get_fw_info()
 
-    def serial_write(self, text, algorithm = 'jac'):
-        # 'v' only asks the firmware for its status line; it is not a mode.
-        if text.strip() == 'v':
+    def serial_write(self, text, algorithm=None):
+        """Send a command to the board. A mode letter also sets up the image
+        reconstruction for that mode; algorithm=None keeps the current one."""
+        if text.strip() == modes.STATUS:      # only asks for the status line
             self.serial_handler.write(text)
             return
 
-        self._algorithm = algorithm
+        if algorithm is not None:
+            self._algorithm = algorithm
 
         self.serial_handler.write(text)
-        # send this through the serial port. 
         self.serial_setmode(text)
-
-        self._mode = text # just the first text not the \n
-        # 'h' (fw 2.8.0+) is raw capture: no frames, so no reconstruction
-        if 'a' in self._mode or 'b' in self._mode or 'h' in self._mode:
-            print ('time series or BIS \n')
-            self.image_reconstruct.stop_reconstructing() 
-            # clear the queue as well. 
+        self._mode = text
+        letter = modes.mode_letter(text)
+        if letter in modes.NO_IMAGE_MODES:
+            # no imaging frames in this mode, so no reconstruction
+            self.image_reconstruct.stop_reconstructing()
             self._data_queue.queue.clear()
             self._image_queue.queue.clear()
-            print (self._mode)
-        else: 
-            if 'c' in self._mode:
-                self._n_el = 8 
-            elif 'd' in self._mode:
-                self._n_el = 16
-            elif 'e' in self._mode:
-                self._n_el = 32
-    
-            self.update_algorithm(self._algorithm,self._n_el)
+        else:
+            if letter in modes.IMAGING_MODES:
+                self._n_el = modes.N_EL_BY_MODE[letter]
+                self.imaging_mode = letter
+            self.update_algorithm(self._algorithm, self._n_el)
 
 
     def raw_capture(self, command, timeout=5.0):
@@ -324,6 +318,22 @@ class Controller:
 
     def serial_getmode(self):
         return self.serial_handler.getmode()
+
+    def board_mode(self):
+        """The board's mode letter: from its status line, else the last one sent."""
+        mode = self.serial_handler.get_fw_info().get('mode')
+        return mode or (self.serial_getmode() or '').strip()
+
+    def set_board_mode(self, letter):
+        """Put the board in a mode when a tab opens. Does nothing without a board
+        (file playback), while recording, or when the board is already in it."""
+        handler = self.serial_handler
+        if not handler.is_connected() or handler.recording:
+            return False
+        if self.board_mode() == letter:
+            return False
+        self.serial_write(letter + '\n')
+        return True
 
     def serial_getbytestream(self):
         return self.serial_handler.getbytes()

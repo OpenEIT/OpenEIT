@@ -17,6 +17,7 @@ import plotly.graph_objs as go
 from flask import send_from_directory
 import serial.tools.list_ports
 import OpenEIT.dashboard
+from OpenEIT.backend import board_modes as modes
 import queue
 
 # TODO: It would be nice to livestream the data from the serial port here. 
@@ -113,9 +114,9 @@ class FWgui(object):
                     html.Div( [
                     dcc.Input(
                         id='send_data',
-                        placeholder='Enter',
+                        placeholder='a command, e.g. m',
                         type='text',
-                        value='d'
+                        value=''
                     ),
                     ], style={'width': '20%', 'display': 'inline-block','text-align': 'center'} ),
 
@@ -147,7 +148,10 @@ class FWgui(object):
                     rows = 10,
                     style={'width': '60%'}
                 ),
-                html.P('a:Time Series, b: Bioimpedance Spectroscopy, c: 8 electrode EIT, d: 16 electrode EIT, e: 32 electrode EIT, h: raw capture (Raw tab)'),
+                html.P('Each tab puts the board in its own mode when you open it: Time Series (a), '
+                       'Spectroscopy (b), Imaging (c, d or e: 8, 16 or 32 electrodes, chosen on the tab) '
+                       'and Raw (h). The mode stays as it is while recording. The box above sends any '
+                       'command to the board, for advanced use: for example m shows the measurement settings.'),
 
                 # firmware update over the USB cable (needs the Spectra bootloader)
                 html.Hr(),
@@ -190,19 +194,24 @@ class FWgui(object):
 
         @self.app.callback(
             Output('datasent', 'children'),
-            [Input('send', 'n_clicks'),
-            Input('send_data', 'value')]
-            )    
-        def senddata(n_clicks,value):
-            if n_clicks is not None:
-                if self.connected: 
-                    data_to_send = str(value) + '\n'
-                    self.controller.serial_write(data_to_send)
-                    #print (data_to_send)
-                    
-                    return data_to_send
-
-            return 'connect to send data'
+            [Input('send', 'n_clicks')],
+            [State('send_data', 'value')],
+            prevent_initial_call=True)
+        def senddata(n_clicks, value):
+            # only the Send button sends (typing in the box does not)
+            if not self.connected:
+                return 'connect to send data'
+            value = (value or '').strip()
+            if not value:
+                return ''
+            is_mode = modes.mode_letter(value) is not None
+            if is_mode and self.controller.serial_handler.recording:
+                return 'the mode stays as it is while recording'
+            if is_mode:
+                self.controller.serial_write(value + '\n')
+            else:   # other commands (m, r ...) leave the mode alone
+                self.controller.serial_handler.write(value + '\n')
+            return 'sent ' + value
 
         @self.app.callback(
             Output('fw-file', 'children'),
@@ -244,21 +253,7 @@ class FWgui(object):
             Output('current_mode', 'children'),
             [Input('interval-component', 'n_intervals')])   
         def mode(n):
-            m = self.controller.serial_getmode()
-            if 'a' in m:
-                text = 'time series mode'
-            elif 'b' in m:
-                text = 'bioimpedance spectroscopy mode'
-            elif 'c' in m:
-                text = '8 electrode imaging mode'
-            elif 'd' in m:
-                text = '16 electrode imaging mode'
-            elif 'e' in m:
-                text = '32 electrode imaging mode'
-            elif 'h' in m:
-                text = 'raw capture mode (Raw tab)'
-            else:
-                text = 'another mode'
+            text = modes.name(self.controller.board_mode())
             fw = self.controller.serial_getfwinfo()
             if fw:
                 text += ' | firmware {} ({}), board in mode {}, {} values per line'.format(

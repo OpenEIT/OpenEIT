@@ -203,4 +203,4 @@ TABLES = {
     ),
 }
 
-MODE_TABLE = {'c': 8, 'd': 16, 'e': 32}
+from .board_modes import N_EL_BY_MODE as MODE_TABLE  # imaging mode -> electrode count
