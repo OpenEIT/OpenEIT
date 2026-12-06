@@ -147,7 +147,7 @@ class FWgui(object):
                     rows = 10,
                     style={'width': '60%'}
                 ),
-                html.P('a:Time Series, b: Bioimpedance Spectroscopy, c: 8 electrode EIT, d: 16 electrode EIT, e: 32 electrode EIT'),
+                html.P('a:Time Series, b: Bioimpedance Spectroscopy, c: 8 electrode EIT, d: 16 electrode EIT, e: 32 electrode EIT, h: raw capture (Raw tab)'),
 
                 # firmware update over the USB cable (needs the Spectra bootloader)
                 html.Hr(),
@@ -255,6 +255,8 @@ class FWgui(object):
                 text = '16 electrode imaging mode'
             elif 'e' in m:
                 text = '32 electrode imaging mode'
+            elif 'h' in m:
+                text = 'raw capture mode (Raw tab)'
             else:
                 text = 'another mode'
             fw = self.controller.serial_getfwinfo()

@@ -294,7 +294,8 @@ class Controller:
         self.serial_setmode(text)
 
         self._mode = text # just the first text not the \n
-        if 'a' in self._mode or 'b' in self._mode:
+        # 'h' (fw 2.8.0+) is raw capture: no frames, so no reconstruction
+        if 'a' in self._mode or 'b' in self._mode or 'h' in self._mode:
             print ('time series or BIS \n')
             self.image_reconstruct.stop_reconstructing() 
             # clear the queue as well. 
@@ -311,6 +312,12 @@ class Controller:
     
             self.update_algorithm(self._algorithm,self._n_el)
 
+
+    def raw_capture(self, command, timeout=5.0):
+        """Raw ADC capture with the firmware's 'r' command; see SerialHandler.request_raw."""
+        if not self.serial_handler.is_connected():
+            return None, None, 'not connected'
+        return self.serial_handler.request_raw(command, timeout)
 
     def serial_setmode(self, text):
         self.serial_handler.setmode(text)

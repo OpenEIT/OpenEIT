@@ -17,6 +17,7 @@ from .modes import spectroscopy
 from .modes import time_series
 from .modes import imaging
 from .modes import fw
+from .modes import raw
 import os 
 import urllib
 
@@ -59,6 +60,9 @@ class runGui(object):
 
         self.imaging_display = imaging.Tomogui(self.controller,self.app)
         self.imaginglayout = self.imaging_display.return_layout()   
+
+        self.raw_display = raw.RawGui(self.controller, self.app)
+        self.rawlayout = self.raw_display.return_layout()
 
         self.fw_display = fw.FWgui(self.controller,self.app)
         self.fwlayout = self.fw_display.return_layout()  
@@ -152,6 +156,9 @@ class runGui(object):
         @self.app.callback(Output('page-content', 'children'),
                       [Input('url', 'pathname')])
         def display_page(pathname):
+            # leaving the Raw tab puts the board back in the imaging mode it was in
+            if pathname != '/Raw':
+                self.raw_display.leave()
             layout = html.Div([self.fwlayout]) #page_not_found.layout
             for mode in mode_names:
                 if pathname == mode.url:
@@ -164,6 +171,8 @@ class runGui(object):
                         layout = html.Div([self.time_serieslayout ])
                     elif mode.name == 'Imaging':
                         layout = html.Div([self.imaginglayout])
+                    elif mode.name == 'Raw':
+                        layout = html.Div([self.rawlayout])
                     else:
                         layout = html.Div([self.fwlayout])
 

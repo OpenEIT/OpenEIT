@@ -8,6 +8,7 @@ from . import time_series
 from . import spectroscopy
 from . import imaging
 from . import fw
+from . import raw
 
 class Mode(object):
     def __init__(self, name, layout=None):
@@ -21,4 +22,5 @@ mode_names = [
     Mode(name='TimeSeries', layout=time_series.layout),
     Mode(name='Spectroscopy', layout=spectroscopy.layout),
     Mode(name='Imaging', layout=imaging.layout),
+    Mode(name='Raw', layout=None),
 ]

@@ -122,6 +122,13 @@ class SerialHandler:
         # Firmware status (from the "#OpenEIT ..." line); empty for older firmware.
         self.fw_info = {}
         self._dropped_frames = 0
+        # Last raw ADC capture (reply to the firmware's 'r' command, fw 2.1.0+)
+        self._raw_lock = threading.Lock()
+        self._raw_event = threading.Event()
+        self._raw_header = None
+        self.raw_capture = None      # (header dict, list of codes, time received)
+        self.raw_error = None        # last '#ERR ...' line
+        self.meas_line = None        # last '#MEAS ...' line (reply to a bare 'm')
 
         self.raw_text = 'streamed data'
         if platform == "darwin_xx":
@@ -187,6 +194,62 @@ class SerialHandler:
                                fw_mode, expected, self._dropped_frames)
             return None
         return res
+
+    def handle_raw_line(self, line):
+        """Keep the firmware's reply to an 'r' command:
+            #RAW fw=2.7.4 mode=d i=0 el=0,16,8,9 ch=TIA+AN_A fs=160000 ... gain=1.494
+            #RAWDATA -12,431,...          (signed ADC codes)
+        or an '#ERR ...' line, and the '#MEAS ...' reply to 'm'. Returns True
+        if the line was one of these."""
+        line = line.strip()
+        if line.startswith('#MEAS'):
+            self.meas_line = line
+            return True
+        if line.startswith('#RAWDATA'):
+            with self._raw_lock:
+                header, self._raw_header = self._raw_header, None
+                try:
+                    data = [int(v) for v in line.split(None, 1)[1].split(',')]
+                except (IndexError, ValueError):
+                    data = None
+                if header is not None and data:
+                    self.raw_capture = (header, data, time.time())
+                else:
+                    self.raw_error = '#ERR raw capture line could not be read'
+            self._raw_event.set()
+            return True
+        if line.startswith('#RAW'):
+            header = {}
+            for token in line.split()[1:]:
+                if '=' in token:
+                    key, value = token.split('=', 1)
+                    header[key] = value
+            with self._raw_lock:
+                self._raw_header = header
+            return True
+        if line.startswith('#ERR'):
+            with self._raw_lock:
+                self.raw_error = line
+            self._raw_event.set()
+            return True
+        return False
+
+    def request_raw(self, command, timeout=5.0):
+        """Send an 'r ...' command and wait for its capture.
+        Returns (header, data, None) or (None, None, error text)."""
+        with self._raw_lock:
+            self._raw_event.clear()
+            self.raw_capture = None
+            self.raw_error = None
+            self._raw_header = None
+        self.write(command.strip() + '\n')
+        if not self._raw_event.wait(timeout):
+            return None, None, 'no reply within {:.0f} s'.format(timeout)
+        with self._raw_lock:
+            if self.raw_capture is not None:
+                header, data, _ = self.raw_capture
+                return header, data, None
+            return None, None, self.raw_error
 
     def getbytes(self):
         return self._bytestream
@@ -264,7 +327,9 @@ class SerialHandler:
                             logger.info("serialhandler._recording")
                             # serialhandler._record_file.write(line + "\n")
                             serialhandler._bytestream = serialhandler._bytestream + line + '\n'
-                    
+
+                    if serialhandler.handle_raw_line(line):
+                        return
                     res = serialhandler.handle_status_or_data(line)
                     if res is not None:
                         serialhandler._queue.put(res)
