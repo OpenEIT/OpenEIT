@@ -77,6 +77,45 @@ The dashboard can connect to the SPECTRA device via Bluetooth or Serial connecti
 </p>
 
 
+## Recordings and EIDORS files
+
+Press **Record** in the top bar, then **Stop Recording**. The recording is saved in the `data` folder of
+this repository (the folder is created when needed and ignored by git):
+
+- `recording_<date>_<time>.txt`: every line the board sent.
+- `recording_<date>_<time>_eidors.mat`, for recordings in an imaging mode (`c`, `d` or `e`): the frames,
+  ready for [EIDORS](https://eidors3d.sourceforge.net/) in MATLAB or Octave.
+
+The `.mat` file holds:
+
+| Variable | Contents |
+|---|---|
+| `data` | One column per frame, in the firmware's measurement order |
+| `t` | Seconds from the first frame, by arrival time (USB delivers lines in bursts, so use it as a rough clock) |
+| `stimulation` | EIDORS stimulation patterns (`fwd_model.stimulation`): one per drive pair, with its measurements in `meas_pattern` |
+| `n_elec` | 8, 16 or 32 |
+| `mux_channel` | The Spectra electrode connector pin of each EIDORS electrode (mode `d` uses pins 1, 3, 5 ... 31) |
+| `meas_table` | A+, A-, V+, V- of every measurement, in EIDORS electrode numbers |
+| `freq_hz`, `fw`, `mode`, `units`, `notes` | Drive frequency, firmware version, mode and a description |
+
+The values are the magnitudes the firmware reports (about 1.5 x the transfer impedance in ohms) without a
+sign, so use difference imaging: a reference frame against later frames. For example, with EIDORS started:
+
+```matlab
+d = load('data/recording_20261206_095539_eidors.mat');
+imdl = mk_common_model('c2c2', double(d.n_elec));       % or your own model
+imdl.fwd_model.stimulation = d.stimulation;
+if isfield(imdl.fwd_model, 'meas_select')
+    imdl.fwd_model = rmfield(imdl.fwd_model, 'meas_select');   % meas_pattern lists the measurements
+end
+vh = mean(d.data(:, 1:5), 2);                            % reference
+img = inv_solve(imdl, vh, d.data(:, end));               % last frame against it
+show_fem(img);
+```
+
+Electrode k of the model is connector pin `d.mux_channel(k)`; number the electrodes around your model in
+that order. The Raw tab's **Save CSV** also writes into `data`.
+
 ## Updating the Spectra firmware
 
 The **Control** page has a **Firmware update** section. It updates the board over the same USB cable, with no J-Link. It needs a board that has the Spectra bootloader installed. That is a one-time J-Link install; see `bootloader/README.md` in the Firmware repo.

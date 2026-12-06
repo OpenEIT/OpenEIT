@@ -18,7 +18,9 @@ from .modes import time_series
 from .modes import imaging
 from .modes import fw
 from .modes import raw
-import os 
+from OpenEIT.backend import recording
+from flask import send_from_directory
+import os
 import urllib
 
 logger = logging.getLogger(__name__)
@@ -148,9 +150,18 @@ class runGui(object):
             datastream = self.controller.serial_getbytestream()
             if not datastream:
                 return 'Record', 'no data received', dash.no_update
-            fname = time.strftime('rawdata_%Y%m%d_%H%M%S.txt')
-            nlines = datastream.count('\n')
-            return 'Record', 'saved {} lines'.format(nlines), dcc.send_string(datastream, fname)
+            # saved to the repository's data folder; imaging recordings also get an EIDORS .mat
+            handler = self.controller.serial_handler
+            try:
+                txt, mat, nframes = recording.save_recording(datastream, handler.get_record_lines(),
+                                                             handler.record_fw_info)
+            except Exception as err:  # noqa: BLE001 - report any failure in the navbar
+                logger.exception('saving the recording failed')
+                return 'Record', 'could not save: {}'.format(err), dash.no_update
+            msg = 'saved data/{} ({} lines)'.format(os.path.basename(txt), datastream.count('\n'))
+            if mat:
+                msg += ' and data/{} ({} frames)'.format(os.path.basename(mat), nframes)
+            return 'Record', msg, dash.no_update
 
         # This displays the page, it should also pass the app and controller info to the class. 
         @self.app.callback(Output('page-content', 'children'),

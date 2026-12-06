@@ -117,6 +117,8 @@ class SerialHandler:
         self._recording = False
         self._record_file = None
         self._bytestream = ''
+        self._record_lines = []
+        self.record_fw_info = {}
         # self._data_type = data_type
         self._mode = 'd' # mode
         # Firmware status (from the "#OpenEIT ..." line); empty for older firmware.
@@ -324,9 +326,9 @@ class SerialHandler:
 
                     with serialhandler._recording_lock:
                         if serialhandler._recording:
-                            logger.info("serialhandler._recording")
                             # serialhandler._record_file.write(line + "\n")
                             serialhandler._bytestream = serialhandler._bytestream + line + '\n'
+                            serialhandler._record_lines.append((time.time(), line))
 
                     if serialhandler.handle_raw_line(line):
                         return
@@ -493,7 +495,13 @@ class SerialHandler:
             timestr = time.strftime("%Y%m%d-%H%M%S")
             self._recording = True
             # self._record_file = open('data_' + timestr + '.txt', 'a')
-            self._bytestream = '' 
+            self._bytestream = ''
+            self._record_lines = []                  # (time received, line), for the EIDORS export
+            self.record_fw_info = dict(self.fw_info)  # firmware and mode when recording started
+
+    def get_record_lines(self):
+        with self._recording_lock:
+            return list(self._record_lines)
 
     def stop_recording(self):
         with self._recording_lock:

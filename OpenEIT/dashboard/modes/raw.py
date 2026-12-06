@@ -32,6 +32,8 @@ import plotly.graph_objs as go
 from dash import dcc, html
 from dash.dependencies import Input, Output, State
 
+from OpenEIT.backend import recording
+
 logger = logging.getLogger(__name__)
 
 N_ELECTRODES = 32
@@ -253,7 +255,7 @@ class RawGui(object):
                 dcc.Checklist(id='raw-repeat', options=[{'label': ' repeat every second', 'value': 'on'}],
                               value=[], inline=True,
                               style={'display': 'inline-block', 'margin-right': '20px'}),
-                html.Button('Save CSV', id='raw-save', className='btn btn-outline-dark',
+                html.Button('Save CSV to data/', id='raw-save', className='btn btn-outline-dark',
                             style={'margin-right': '10px'}),
                 dcc.Upload(id='raw-open', children=html.Button('Open a saved capture',
                                                                className='btn btn-outline-dark'),
@@ -264,7 +266,6 @@ class RawGui(object):
             dcc.Graph(id='raw-spec', config={'displaylogo': False}),
             html.Div(id='raw-details', style={'margin': '10px 0 30px 0'}),
             dcc.Store(id='raw-store'),
-            dcc.Download(id='raw-download'),
             dcc.Interval(id='raw-interval', interval=1000, n_intervals=0, disabled=True),
         ])
 
@@ -336,16 +337,20 @@ class RawGui(object):
                 return empty, empty, ''
             return self.figures(cap)
 
-        @self.app.callback(Output('raw-download', 'data'), [Input('raw-save', 'n_clicks')],
+        @self.app.callback(Output('raw-status', 'children', allow_duplicate=True), [Input('raw-save', 'n_clicks')],
                            [State('raw-store', 'data')], prevent_initial_call=True)
         def save(n, cap):
             if not cap:
-                return dash.no_update
+                return 'Nothing to save yet.'
             hdr = cap['hdr']
             el = '-'.join(str(int(e) + 1) for e in hdr.get('el', '0,0,0,0').split(','))
             name = 'raw_el{}_{}_{}.csv'.format(el, hdr.get('ch', 'raw').replace('+', ''),
                                                time.strftime('%Y%m%d_%H%M%S'))
-            return dcc.send_string(to_csv(hdr, cap['data']), name)
+            try:
+                recording.save_text(name, to_csv(hdr, cap['data']))
+            except OSError as err:
+                return 'Could not save: {}'.format(err)
+            return 'Saved data/{}'.format(name)
 
         return self.layout
 
