@@ -84,6 +84,9 @@ The Control tab's command box sends any command to the board, for advanced use.
 The Imaging tab draws each new image as it arrives, up to about 30 a second. With firmware 2.14.0 that is every
 frame at 16 electrodes (6 a second) and 32 (one every 0.77 s), and about 32 of the 35 frames a second at 8.
 With older firmware, 16-electrode frames reach the PC three at a time and the picture changes about twice a second.
+The Spectroscopy tab draws each sweep once it is complete, about once a second.
+The Time Series tab plots every value and shows the sample rate Fs in its titles: 100 values a second with
+firmware 2.15.0 (set on the board with `m t=`), 25 with older firmware. It shows the last 20 seconds.
 
 ### Control tab
 

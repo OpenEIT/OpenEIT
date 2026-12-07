@@ -20,7 +20,10 @@ import queue
 
 PORT = 8050
 S_TO_MS = 1000
-PLOT_REFRESH_INTERVAL = 0.5 * S_TO_MS
+# The board sends one value per frequency as it measures them, a whole sweep
+# in about a second. The tab checks this often and draws each sweep once,
+# complete, as soon as its last frequency has arrived.
+PLOT_REFRESH_INTERVAL = 0.1 * S_TO_MS
 
 _LOGGER = logging.getLogger(__name__)
 _LOGGER.setLevel(logging.DEBUG)
@@ -60,16 +63,40 @@ class BISgui(object):
         self.psd   = [0] * len(self.freqs)
         self.data_dict = {}
         self.data_dict = dict(zip(self.freqs, self.psd))
+        self.sweep = {}               # the sweep being received
+        self.sweep_last_f = None
+        self.sweep_version = 0        # +1 for every sweep shown
+        self._drawn_version = None
         self.layout = []
 
-    # Get's new data off the serial port. 
-    def process_data(self):
-        while not self.controller.data_queue.empty():
-            f,amp = self.controller.data_queue.get()
-            self.data_dict[f] = amp
+    def _finish_sweep(self):
+        if self.sweep:
+            self.data_dict.update(self.sweep)
+            self.sweep = {}
+            self.sweep_version += 1
 
-        self.freqs = list(self.data_dict.keys())
-        self.psd   = list(self.data_dict.values())
+    def process_data(self):
+        """Collect the values of the sweep in progress, and publish a sweep
+        when it is complete: at its highest frequency, or when the frequency
+        starts again from the bottom (a sweep that began before the tab
+        opened). Before, every refresh showed whatever had arrived, so each
+        curve was half the newest sweep and half the one before.
+        Returns True if a sweep was published."""
+        before = self.sweep_version
+        top = max(self.freqs)
+        while not self.controller.data_queue.empty():
+            item = self.controller.data_queue.get()
+            try:
+                f, amp = item
+            except (TypeError, ValueError):
+                continue                  # not a spectroscopy value
+            if self.sweep_last_f is not None and f <= self.sweep_last_f:
+                self._finish_sweep()      # a new sweep has started
+            self.sweep[f] = amp
+            self.sweep_last_f = f
+            if f >= top:
+                self._finish_sweep()
+        return self.sweep_version != before
 
     def return_layout(self):
         self.layout = html.Div( [
@@ -104,6 +131,11 @@ class BISgui(object):
             if 'b'in self.mode:
                 # update the data queue. 
                 self.process_data()
+
+            # draw only when a complete sweep has come in since the last drawing
+            if n and self.sweep_version == self._drawn_version:
+                return dash.no_update
+            self._drawn_version = self.sweep_version
 
             if len(self.data_dict.keys()) > 0:
                 trace1 = go.Scatter(

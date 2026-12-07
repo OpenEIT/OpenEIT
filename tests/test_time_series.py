@@ -1,7 +1,8 @@
 """
 Tests for the Time Series tab's data handling: every value the board sends is
 plotted (not only the last line of each refresh), the values are spaced at the
-firmware's steady 25 lines a second and carry on from one refresh to the next,
+firmware's steady rate (the 'rate=' in its status line, 25 for older
+firmware) and carry on from one refresh to the next,
 the low-pass filter carries its state across refreshes, and the graph clears.
 
 No board, browser or Dash server is needed. Run from the repository root:
@@ -26,6 +27,10 @@ class FakeController(object):
 
     def __init__(self):
         self.data_queue = queue.Queue()
+        self.fw_info = {}
+
+    def serial_getfwinfo(self):
+        return dict(self.fw_info)
 
     def register(self, name, callback):
         pass
@@ -72,12 +77,14 @@ class TimeSeriesTests(unittest.TestCase):
         self.assertLess(self.gui.y_filtered[-200], 600.0)
 
     def test_buffer_is_bounded(self):
-        self.send([float(i + 1) for i in range(ts.BUFFER_SIZE + 50)])
+        size = self.gui.buffer_size
+        self.assertEqual(size, 500)                 # 20 s at 25 a second
+        self.send([float(i + 1) for i in range(size + 50)])
         self.gui.process_data()
-        self.assertEqual(len(self.gui.y), ts.BUFFER_SIZE)
-        self.assertEqual(len(self.gui.x), ts.BUFFER_SIZE)
-        self.assertEqual(len(self.gui.y_filtered), ts.BUFFER_SIZE)
-        self.assertEqual(self.gui.y[-1], float(ts.BUFFER_SIZE + 50))
+        self.assertEqual(len(self.gui.y), size)
+        self.assertEqual(len(self.gui.x), size)
+        self.assertEqual(len(self.gui.y_filtered), size)
+        self.assertEqual(self.gui.y[-1], float(size + 50))
 
     def test_reset_clears_the_graph(self):
         self.send([1.0, 2.0])
@@ -88,6 +95,45 @@ class TimeSeriesTests(unittest.TestCase):
         self.gui.process_data()
         self.assertEqual(self.gui.y, [7.0])
         self.assertAlmostEqual(self.gui.y_filtered[0], 7.0)
+
+    def test_rate_comes_from_the_status_line(self):
+        self.controller.fw_info = {'mode': 'a', 'n': 1, 'rate': '100'}
+        self.send([1.0, 2.0, 3.0])
+        self.gui.process_data()
+        self.assertEqual(self.gui.fs, 100.0)
+        self.assertEqual(self.gui.buffer_size, 2000)    # 20 s
+        gaps = [b - a for a, b in zip(self.gui.x, self.gui.x[1:])]
+        self.assertEqual(gaps, [timedelta(seconds=0.01)] * 2)
+        self.assertEqual(len(self.gui.y), 3)
+
+    def test_older_firmware_is_25_a_second(self):
+        self.controller.fw_info = {'mode': 'a', 'n': 1}
+        self.send([1.0])
+        self.gui.process_data()
+        self.assertEqual(self.gui.fs, 25.0)
+
+    def test_rate_kept_until_the_board_says_mode_a(self):
+        self.controller.fw_info = {'mode': 'a', 'n': 1, 'rate': '100'}
+        self.gui.process_data()
+        self.controller.fw_info = {'mode': 'd', 'n': 192}   # status not yet updated
+        self.send([1.0])
+        self.gui.process_data()
+        self.assertEqual(self.gui.fs, 100.0)
+
+    def test_a_new_rate_starts_an_empty_graph(self):
+        self.send([1.0, 2.0])
+        self.gui.process_data()
+        self.controller.fw_info = {'mode': 'a', 'n': 1, 'rate': '100'}
+        self.send([3.0])
+        self.gui.process_data()
+        self.assertEqual(self.gui.y, [3.0])
+
+    def test_psd_reaches_half_the_rate(self):
+        self.controller.fw_info = {'mode': 'a', 'n': 1, 'rate': '100'}
+        self.send([500.0 + (i % 7) for i in range(1500)])
+        self.gui.process_data()
+        self.assertAlmostEqual(max(self.gui.freqs), 50.0)
+        self.assertAlmostEqual(self.gui.freqs[1], 100.0 / 1024, places=6)
 
     def test_empty_queue_changes_nothing(self):
         self.gui.process_data()

@@ -34,16 +34,16 @@ PLOT_REFRESH_INTERVAL = 0.2 * S_TO_MS
 
 
 DATA_OUTPUT_DIR = 'data'
-BUFFER_SIZE = 500
-NSPERG = 256
 DT_FORMAT = '%y-%m-%d %H:%M:%S.%f'
+# The sample rate Fs is the firmware's lines a second: 'rate=' in its status
+# line (fw 2.15.0+, set with 'm t=', 100 by default), or 25 for fw 2.9.0-2.14.x.
+SAMPLING_FREQUENCY = 25.0      # when the board does not say
+BUFFER_SECONDS = 20            # the graph shows the last 20 s
+PSD_SECONDS = 10.24            # Welch segment: 256 values at 25 a second
 # Filter params
 FILTER_ORDER = 1
-SAMPLING_FREQUENCY = 25.0      # lines a second from the firmware (fw 2.9.0+)
-F_NYQUIST = 0.5 * SAMPLING_FREQUENCY
 FILTER_TYPE = 'low'
 CUTOFF_FREQUENCY = 3.0
-CUTOFF = CUTOFF_FREQUENCY / F_NYQUIST
 
 
 # Suppress unnecessary debug / warning messages from Flask
@@ -102,23 +102,51 @@ class Timeseriesgui(object):
         full_ports          = list(serial.tools.list_ports.comports())
         self.portnames      = [item[0] for item in full_ports]
         self.mode = self.controller.serial_getmode()
-        self.canned_data_interval = 1/SAMPLING_FREQUENCY
-        self.tdelta = timedelta(seconds=self.canned_data_interval)
-        # Filtered data True or False. 
+        # Filtered data True or False.
         self.filter_data = True #filter_data
-        self.b, self.a = signal.butter(FILTER_ORDER, CUTOFF, btype=FILTER_TYPE)
         self.y_filtered = []
         self.zi = None          # low-pass filter state, carried from one batch to the next
         # Stats
         self.nb_points = 0
         self.start_time = time.time()
         # Time series
-        self.buffer_size = BUFFER_SIZE
         self.x = []
         self.y = []
         # PSD
         self.freqs = []
         self.psd = []
+        self.fs = None
+        self.set_rate(SAMPLING_FREQUENCY)
+
+    def set_rate(self, fs):
+        """Use a sample rate of fs values a second: the time between values,
+        the low-pass filter, the buffer (BUFFER_SECONDS) and the PSD segment
+        follow it. A change starts an empty graph, as values at two rates
+        cannot share one time axis or spectrum."""
+        if fs == self.fs:
+            return
+        self.fs = fs
+        self.canned_data_interval = 1 / fs
+        self.tdelta = timedelta(seconds=self.canned_data_interval)
+        self.b, self.a = signal.butter(FILTER_ORDER, CUTOFF_FREQUENCY / (0.5 * fs),
+                                       btype=FILTER_TYPE)
+        self.buffer_size = int(round(BUFFER_SECONDS * fs))
+        self.nperseg = int(round(PSD_SECONDS * fs))
+        self.reset()
+
+    def board_rate(self):
+        """The board's time series lines a second, from its status line
+        ('#OpenEIT ... mode=a n=1 rate=100', fw 2.15.0+), 25 for older firmware
+        in mode a, or None while the board has not yet said it is in mode a."""
+        get_info = getattr(self.controller, 'serial_getfwinfo', None)
+        info = get_info() if get_info else {}
+        if info.get('mode') != 'a':
+            return None
+        try:
+            rate = float(info.get('rate'))
+        except (TypeError, ValueError):
+            return SAMPLING_FREQUENCY
+        return rate if rate > 0 else SAMPLING_FREQUENCY
 
     def _log_stats(self):
         elapsed_time = time.time() - self.start_time
@@ -143,7 +171,7 @@ class Timeseriesgui(object):
 
     def _timestamps(self, n):
         """Times for n new values. The firmware (2.9.0+) sends a steady
-        SAMPLING_FREQUENCY lines a second, so the values are spaced 1/fs apart,
+        self.fs lines a second, so the values are spaced 1/fs apart,
         following on from the last one; when that drifts from the clock (a pause,
         a slow refresh, an older firmware) the run starts again from now."""
         now = datetime.now()
@@ -157,6 +185,9 @@ class Timeseriesgui(object):
     def process_data(self):
         """Take every value off the queue (each item is the list of numbers on
         one line; a time series line holds one)."""
+        rate = self.board_rate()
+        if rate:
+            self.set_rate(rate)
         values = []
         while not self.controller.data_queue.empty():
             item = self.controller.data_queue.get()
@@ -173,9 +204,9 @@ class Timeseriesgui(object):
         del self.x[:-self.buffer_size], self.y[:-self.buffer_size], self.y_filtered[:-self.buffer_size]
         self.nb_points += len(values)
 
-        nsperg = min(NSPERG, len(self.y))
+        nsperg = min(self.nperseg, len(self.y))
         self.freqs, self.psd = signal.welch(np.asarray(self.y, dtype=float),
-                                            nperseg=nsperg, fs=SAMPLING_FREQUENCY)
+                                            nperseg=nsperg, fs=self.fs)
 
     def return_layout(self):
 
@@ -243,7 +274,8 @@ class Timeseriesgui(object):
                 y_max = max(self.y)
 
                 layout = go.Layout(
-                    title='Time Series Data',
+                    title='Time Series Data: last {:g} s, Fs = {:g} Hz ({:g} impedance values a second)'.format(
+                        BUFFER_SECONDS, self.fs, self.fs),
                     xaxis=dict(
                         title='Time',
                         range=[x_min, x_max]
@@ -273,7 +305,8 @@ class Timeseriesgui(object):
                 data = [trace1]
 
                 layout = go.Layout(
-                    title='Power Spectrum Density',
+                    title='Power Spectrum Density: Fs = {:g} Hz, up to {:g} Hz'.format(
+                        self.fs, self.fs / 2),
                     xaxis=dict(
                         title='Frequency (Hz) Log Scale',
                         type='log',
