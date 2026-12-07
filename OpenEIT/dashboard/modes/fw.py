@@ -38,6 +38,11 @@ flask_logger.setLevel(logging.ERROR)
 
 layout = html.Div([html.H5('Hello, world!')])
 
+
+def list_port_names():
+    """The serial ports present now, e.g. ['COM3'] (Control tab's port list)."""
+    return [p.device for p in serial.tools.list_ports.comports()]
+
 class FWgui(object):
 
     def __init__(self, controller, app):
@@ -100,6 +105,11 @@ class FWgui(object):
                         clearable=False
                         ),
                     ], className='btn-group',style={'width': '40%', 'display': 'inline-block','text-align': 'center'} ),
+
+                    html.Div( [
+                    html.Button(children='Refresh ports', id='refreshportsfw', className='btn btn-outline-dark',
+                                title='Look again for serial ports, e.g. after plugging in the board'),
+                    ], className='btn-group',style={'width': '20%', 'display': 'inline-block','text-align': 'center'} ),
 
                     html.Div( [
                     html.Button(children='Connect', id='connectbuttonfw', type='submit',className ='btn btn-outline-dark'),
@@ -266,7 +276,9 @@ class FWgui(object):
             Input(component_id='name-dropdownfw', component_property='value')]
         )
         def connect(n_clicks, dropdown_value):
-            if n_clicks is not None:
+            # only the button connects or disconnects: choosing another port, or
+            # 'Refresh ports' changing the list, must not toggle the connection
+            if n_clicks is not None and dash.callback_context.triggered_id == 'connectbuttonfw':
                 try: 
                     if self.connected == False:
                         print(str(dropdown_value))                     
@@ -282,7 +294,24 @@ class FWgui(object):
                 return 'Disconnect' 
             else:
                 return 'Connect'
-     
+
+        @self.app.callback(
+            [Output('name-dropdownfw', 'options'), Output('name-dropdownfw', 'value')],
+            [Input('refreshportsfw', 'n_clicks')],
+            [State('name-dropdownfw', 'value')],
+            prevent_initial_call=True)
+        def refresh_ports(n_clicks, current):
+            ports = list_port_names()
+            self.portnames = ports
+            options = [{'label': name, 'value': name} for name in ports]
+            if current in ports:
+                value = current
+            elif self.connected and current:
+                value = current                 # keep showing the port in use
+            else:
+                value = ports[0] if ports else None
+            return options, value
+
         return self.layout
 
     def on_connection_state_changed(self, connected):

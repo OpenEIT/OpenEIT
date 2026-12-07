@@ -88,7 +88,8 @@ The Control tab's command box sends any command to the board, for advanced use.
 	<img src="images/dashboard_control.png" width="800">
 </p>
 
-Choose the board's port and press **Connect**. The line under the buttons shows the board's mode, firmware
+Choose the board's port and press **Connect**. If you plugged the board in after opening the dashboard, press
+**Refresh ports** to list it. The line under the buttons shows the board's mode, firmware
 version and how many values it sends per line, and the box below shows its output as it arrives. The
 **Firmware update** section updates the board over the same USB cable.
 

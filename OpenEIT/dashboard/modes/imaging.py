@@ -31,7 +31,10 @@ from plotly.graph_objs import graph_objs
 
 PORT    = 8050
 S_TO_MS = 1000
-PLOT_REFRESH_INTERVAL = 0.5 * S_TO_MS
+# The board sends a 16-electrode frame about every 0.36 s (firmware 2.10+).
+# Each refresh shows the newest image and skips older ones, and redraws nothing
+# when nothing changed, so a short interval keeps up without extra work.
+PLOT_REFRESH_INTERVAL = 0.25 * S_TO_MS
 
 # _LOGGER = logging.getLogger(__name__)
 # _LOGGER.setLevel(logging.DEBUG)
@@ -82,15 +85,37 @@ class Tomogui(object):
         self.n_electrodes = ['8','16','32']
         self.algorithms   = ['jac','bp','greit']
         self.img = None
+        self.img_version = 0          # +1 for every new image shown
+        self.img_skipped = 0          # older images dropped because a newer one was waiting
+        self._last_plot_key = None
+        self._last_hist_key = None
 
     # Get's new data off the serial port. 
     def process_data(self):
-        try:
-            self.img = self.controller.image_queue.get_nowait()
-        except queue.Empty:
-            pass
-        else:
-            logger.info("rendering new image ...")
+        """Take the newest reconstructed image and drop any older ones still
+        queued. Taking one image per refresh, as before, fell behind once the
+        board sent frames faster than the refresh rate, and the picture lagged
+        further and further behind the data. Returns True if there was a new one."""
+        newest = None
+        n = 0
+        while True:
+            try:
+                newest = self.controller.image_queue.get_nowait()
+            except queue.Empty:
+                break
+            n += 1
+        if n == 0:
+            return False
+        self.img = newest
+        self.img_version += 1
+        self.img_skipped += n - 1
+        if n > 1:
+            logger.debug('imaging: showed the newest of %d queued images', n)
+        return True
+
+    def _plot_key(self):
+        """What the image depends on: an unchanged key means nothing to redraw."""
+        return (self.img_version, self.color_range(), self.algorithm, self.controller.n_el)
 
     def set_baseline(self):
         print ('setting the baseline')
@@ -481,6 +506,12 @@ class Tomogui(object):
             if 'c' in self.mode or 'd' in self.mode or 'e' in self.mode: # and self.run_file is False:
                 self.process_data()
 
+            # nothing new since the last drawing: leave the browser's figure as it is
+            key = self._plot_key()
+            if n and key == self._last_plot_key:
+                return dash.no_update
+            self._last_plot_key = key
+
             if self.algorithm  == 'greit':
                 self.gx,self.gy,self.ds = self.controller.greit_params()
 
@@ -589,6 +620,10 @@ class Tomogui(object):
             Output('live-update-histogram', 'figure'),
             [Input('interval-component', 'n_intervals')])
         def update_graph_scatter(n):
+            key = self._plot_key()
+            if n and key == self._last_hist_key:
+                return dash.no_update
+            self._last_hist_key = key
 
             flatimg = [0,1,0]
             #data = [go.Histogram(x=flatimg)]
