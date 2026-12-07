@@ -101,8 +101,11 @@ version and how many values it sends per line, and the box below shows its outpu
 One measurement in detail, for checking the electrodes, cables and signal levels. Choose the two drive
 electrodes and the two voltage electrodes (1 to 32), or a preset, and press **Capture**. It shows the raw ADC
 samples of the drive current and the voltage, their spectrum, and a table with the amplitude, phase, DC offset,
-noise and the value imaging would report. A longer recording of the voltage or the current (up to 2048
-samples) gives a closer look at noise. When you open another tab, the board goes back to imaging.
+noise and the value imaging would report. With firmware 2.11.0 or later it also shows the drive current in
+microamperes, which the board measures against its on-board 1 kOhm calibration resistor (about 4.4 uA peak at
+25 kHz on a saline phantom); with older firmware the table gives an uncalibrated estimate. A longer recording of
+the voltage or the current (up to 2048 samples) gives a closer look at noise. When you open another tab, the
+board goes back to imaging.
 
 ## Tests
 

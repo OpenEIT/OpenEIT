@@ -18,6 +18,13 @@ tab. Two kinds of recording:
   electrodes switch (w=0 shows the settling).
 
 Electrodes are numbered 1-32 here and 0-31 on the wire.
+
+Drive current: from firmware 2.11.0 the header of a current or imaging
+capture carries i_ua=, the drive current in microamperes (peak), which the
+board measures against its on-board 1 kOhm calibration resistor at the same
+frequency. This tab shows that figure; with older firmware it falls back to an
+estimate from the nominal ADC scale and the TIA resistor, which reads low at
+higher frequencies.
 """
 import base64
 import csv
@@ -434,6 +441,10 @@ class RawGui(object):
             gain = float(hdr['gain'])
         except (KeyError, ValueError):
             gain = None
+        try:
+            i_ua = float(hdr['i_ua'])
+        except (KeyError, ValueError):
+            i_ua = None
         w0 = float(hdr.get('w', 0)) if len(res) == 1 else 0.0
 
         def row(label, *vals):
@@ -441,6 +452,8 @@ class RawGui(object):
 
         def physical(kind, r):
             mv = r['amp'] * MV_PER_CODE
+            if kind == 'i' and i_ua is not None:
+                return '{:.2f} uA peak (calibrated)'.format(i_ua)
             if kind == 'i' and rtia:
                 return '{:.2f} uA peak'.format(mv / rtia * 1000)
             if kind == 'v' and gain:
@@ -465,6 +478,10 @@ class RawGui(object):
         table = html.Table(rows, style={'font-size': '14px', 'margin-bottom': '10px'})
 
         summary = []
+        if i_ua is not None and any(k == 'i' for _, _, k, _ in res):
+            summary.append(html.P([html.B('Drive current {:.2f} uA peak'.format(i_ua)),
+                                   ' ({:.2f} uA rms) at {:g} kHz, measured by the board against its 1 kOhm '
+                                   'calibration resistor.'.format(i_ua / np.sqrt(2), f_khz)]))
         if len(res) == 2 and res[0][3]['amp'] > 0 and rtia and gain:
             ri, rv = res[0][3], res[1][3]
             value = rv['amp'] / ri['amp'] * rtia * 1.5 / gain
@@ -478,8 +495,12 @@ class RawGui(object):
                     hdr.get('fw', '?'), hdr.get('mode', '?'), hdr.get('ch', '?'), fs / 1000, f_khz, hdr.get('w', '?')),
                 'TIA resistor {} ohm, in-amp gain {}.'.format(hdr.get('rtia', '-'), hdr.get('gain', '-')),
                 'mV figures assume a 3.6 V ADC span over 16 bits after an input gain of 1.5 ({:.4f} mV per code), '
-                'as in the chip vendor\'s examples; not yet checked against the datasheet. Current = mV / TIA resistor; '
-                'electrode voltage = mV / in-amp gain.'.format(MV_PER_CODE),
+                'as in the chip vendor\'s examples; not yet checked against the datasheet. '
+                'Electrode voltage = mV / in-amp gain.'.format(MV_PER_CODE),
+                ('Drive current calibrated by the board against its 1 kOhm resistor (firmware 2.11.0+).'
+                 if i_ua is not None else
+                 'Drive current = mV / TIA resistor: an estimate that reads low at higher frequencies; '
+                 'firmware 2.11.0+ reports a calibrated current.'),
                 'Captured {}.'.format(cap.get('time', ''))]
         meas = cap.get('meas') or ''
         if meas:
