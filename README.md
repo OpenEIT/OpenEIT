@@ -70,7 +70,7 @@ The dashboard should now be open and running and look like this:
 
 ## Functionality 
 
-The dashboard can connect to the SPECTRA device via Bluetooth or Serial connection, do tomographic reconstructions in real-time, or by reading in offline data. You can also record data for later analysis. We suggest you have a look in the tutorials to try time series, bioimpedance spectroscopy and electrical impedance tomography functionality. [Tutorials](https://openeitgithubio.readthedocs.io/en/latest/)
+The dashboard can connect to the SPECTRA device via Bluetooth or Serial connection, do tomographic reconstructions in real-time, or by reading in offline data. You can also record data for later analysis. We suggest you have a look in the tutorials to try time series, bioimpedance spectroscopy and electrical impedance tomography functionality, update the firmware and collect raw data. [Tutorials](https://openeit.github.io/)
 
 <p align="center">
 	<img src="images/eit32.jpeg" height="300">
@@ -201,7 +201,7 @@ python simdata.py
 
 Outputs a simdata.txt file in the same format as the EIT dashboard. 
 
-You can also use the main software to do either time series or bioimpedance spectroscopy. Instructions for these can be found in the readthedocs tutorials. 
+You can also use the main software to do either time series or bioimpedance spectroscopy. Instructions for these can be found in the [tutorials](https://openeit.github.io/). 
 
 <p align="center">
 	<img src="images/LungscomparedtoCTScan.png" height="300">
