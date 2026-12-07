@@ -167,6 +167,11 @@ that order. The Raw tab's **Save CSV** also writes into `data`.
 
 The **Control** page has a **Firmware update** section. It updates the board over the same USB cable, with no J-Link. It needs a board that has the Spectra bootloader installed. That is a one-time J-Link install; see `bootloader/README.md` in the Firmware repo.
 
+A board with the original firmware (from before firmware 2.0.0) sends no status line, and the Control page then
+asks you to make that one-time J-Link install, which puts the current firmware and the bootloader on the board.
+Until then Imaging, Time Series and Spectroscopy still work, but slowly (one 16-electrode image every 7.8 s, about
+24 time series values a second); the Raw tab, the measurement settings and Firmware update need the current firmware.
+
 1. Choose the firmware file. This is `gcc/build_app/openeit.hex` from the Firmware repo, built with `make BOOTLOADER=1`. The dashboard checks the file and refuses one built without the bootloader option.
 2. Press **Update firmware**. If the dashboard is connected, it disconnects, updates the board (erase, write, CRC check), then reconnects and puts the board back in the mode it was in. If it isn't connected, it finds the board's USB port by itself.
 

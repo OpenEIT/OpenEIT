@@ -281,6 +281,10 @@ class Controller:
     def serial_getfwinfo(self):
         return self.serial_handler.get_fw_info()
 
+    def old_firmware(self):
+        """True when the board runs the original firmware (no status line)."""
+        return self.playback is None and self.serial_handler.old_firmware()
+
     def serial_write(self, text, algorithm=None):
         """Send a command to the board. A mode letter also sets up the image
         reconstruction for that mode; algorithm=None keeps the current one."""

@@ -153,6 +153,8 @@ class SerialHandler:
         # Firmware status (from the "#OpenEIT ..." line); empty for older firmware.
         self.fw_info = {}
         self._dropped_frames = 0
+        self._connect_time = None     # when the port was opened
+        self._lines_seen = 0          # lines received since then
         # Last raw ADC capture (reply to the firmware's 'r' command, fw 2.1.0+)
         self._raw_lock = threading.Lock()
         self._raw_event = threading.Event()
@@ -200,9 +202,18 @@ class SerialHandler:
     def get_fw_info(self):
         return dict(self.fw_info)
 
+    def old_firmware(self, wait=3.0):
+        """True when the board sends data but no status line: the original
+        firmware, from before 2.0.0 (the gcc port), which ignores 'v'. Firmware
+        2.0.0 and later answers the 'v' sent on connecting at once."""
+        return (self.is_connected() and not self.fw_info and self._lines_seen > 0
+                and self._connect_time is not None
+                and time.time() - self._connect_time > wait)
+
     def handle_status_or_data(self, line):
         """Handle one received line: a status line updates fw_info, a data
         line is parsed and queued if its length matches the firmware's n."""
+        self._lines_seen += 1
         info = parse_status_line(line)
         if info is not None:
             if info != self.fw_info:
@@ -291,6 +302,9 @@ class SerialHandler:
                 raise RuntimeError("serial already connected")
 
             print('connecting to: ', port_selection)
+            self.fw_info = {}
+            self._connect_time = time.time()
+            self._lines_seen = 0
 
             if 'Bluetooth' in port_selection:
                 #print ('Bluetooth Callback')

@@ -64,6 +64,7 @@ class BISgui(object):
         self.data_dict = {}
         self.data_dict = dict(zip(self.freqs, self.psd))
         self.sweep = {}               # the sweep being received
+        self.received = set()         # frequencies the board has sent
         self.sweep_last_f = None
         self.sweep_version = 0        # +1 for every sweep shown
         self._drawn_version = None
@@ -71,7 +72,12 @@ class BISgui(object):
 
     def _finish_sweep(self):
         if self.sweep:
+            # plot only frequencies the board has sent: firmware before 2.9.1
+            # (and the original firmware) measures 60 kHz instead of 65 kHz
+            self.received.update(self.sweep)
             self.data_dict.update(self.sweep)
+            for f in [f for f in self.data_dict if f not in self.received]:
+                del self.data_dict[f]
             self.sweep = {}
             self.sweep_version += 1
 

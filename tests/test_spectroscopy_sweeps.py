@@ -74,6 +74,14 @@ class SweepTests(unittest.TestCase):
         self.assertTrue(self.gui.process_data())
         self.assertEqual(self.gui.data_dict[self.freqs[11]], 3.0)
 
+    def test_only_frequencies_the_board_sends_are_plotted(self):
+        old = [f if f != 65000 else 60000 for f in self.freqs]   # original firmware
+        self.send(old, 5.0)
+        self.assertTrue(self.gui.process_data())
+        self.assertIn(60000, self.gui.data_dict)
+        self.assertNotIn(65000, self.gui.data_dict)
+        self.assertEqual(sorted(self.gui.data_dict), sorted(old))
+
     def test_values_that_are_not_spectroscopy_are_skipped(self):
         self.controller.data_queue.put([1.0, 2.0, 3.0])
         self.controller.data_queue.put(None)

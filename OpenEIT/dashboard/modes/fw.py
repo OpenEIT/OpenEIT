@@ -20,6 +20,22 @@ import OpenEIT.dashboard
 from OpenEIT.backend import board_modes as modes
 import queue
 
+FIRMWARE_URL = 'https://github.com/OpenEIT/Firmware'
+JLINK_INSTALL_URL = FIRMWARE_URL + '/blob/main/bootloader/README.md#one-time-install-j-link'
+# Shown on the Control tab when the board sends data but no status line.
+OLD_FIRMWARE_NOTICE = [
+    html.B('This board has the original firmware: please update it once with a J-Link. '),
+    'The ',
+    html.A('one-time J-Link install', href=JLINK_INSTALL_URL, target='_blank'),
+    ' puts the current firmware and the USB bootloader on the board. After that, future firmware '
+    'updates go over the USB cable from this page (Firmware update, below), with no J-Link. '
+    'Until then Imaging, Time Series and Spectroscopy work, but slowly, and the Raw tab, the '
+    'measurement settings (m) and Firmware update do not.',
+]
+OLD_FIRMWARE_STYLE = {'color': '#a33', 'border': '1px solid #a33', 'borderRadius': '4px',
+                      'padding': '6px 10px', 'margin': '6px auto', 'maxWidth': '800px',
+                      'textAlign': 'left'}
+
 # TODO: It would be nice to livestream the data from the serial port here. 
 
 PORT = 8050
@@ -268,6 +284,8 @@ class FWgui(object):
             if fw:
                 text += ' | firmware {} ({}), board in mode {}, {} values per line'.format(
                     fw.get('fw', '?'), fw.get('git', '?'), fw.get('mode', '?'), fw.get('n', '?'))
+            elif self.controller.old_firmware():
+                return [text, html.Div(OLD_FIRMWARE_NOTICE, style=OLD_FIRMWARE_STYLE)]
             return text
 
         @self.app.callback(
