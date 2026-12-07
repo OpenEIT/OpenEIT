@@ -39,8 +39,7 @@ NSPERG = 256
 DT_FORMAT = '%y-%m-%d %H:%M:%S.%f'
 # Filter params
 FILTER_ORDER = 1
-SAMPLING_FREQUENCY = 25.0
-FILTER_WINDOW_SIZE = 20
+SAMPLING_FREQUENCY = 25.0      # lines a second from the firmware (fw 2.9.0+)
 F_NYQUIST = 0.5 * SAMPLING_FREQUENCY
 FILTER_TYPE = 'low'
 CUTOFF_FREQUENCY = 3.0
@@ -52,25 +51,6 @@ os.environ['FLASK_ENV'] = 'development'
 flask_logger = logging.getLogger('werkzeug')
 flask_logger.setLevel(logging.INFO)
 
-
-
-def _clean_value(value, value_history):
-
-    if len(value_history) > 0:
-        last_valid_value = value_history[-1]
-    else:
-        last_valid_value = 0 #None
-
-    if value:
-        try:
-            value = value
-        except ValueError:
-            value = last_valid_value
-            _LOGGER.debug('Skipping value: %s' % value)
-    else:
-        value = last_valid_value
-        _LOGGER.debug('No serial data')
-    return value
 
 
 def _format_timestamp_to_string(timestamp):
@@ -126,9 +106,9 @@ class Timeseriesgui(object):
         self.tdelta = timedelta(seconds=self.canned_data_interval)
         # Filtered data True or False. 
         self.filter_data = True #filter_data
-        self.a, self.b = signal.butter(FILTER_ORDER, CUTOFF, btype=FILTER_TYPE)
+        self.b, self.a = signal.butter(FILTER_ORDER, CUTOFF, btype=FILTER_TYPE)
         self.y_filtered = []
-        self.sliding_window = np.zeros(FILTER_WINDOW_SIZE)  # Window to filter
+        self.zi = None          # low-pass filter state, carried from one batch to the next
         # Stats
         self.nb_points = 0
         self.start_time = time.time()
@@ -150,53 +130,52 @@ class Timeseriesgui(object):
         }
         _LOGGER.debug(stats)
 
-    # Get's new data off the serial port. 
+    def reset(self):
+        """Start an empty graph (when the Time Series tab opens)."""
+        self.x = []
+        self.y = []
+        self.y_filtered = []
+        self.zi = None
+        self.freqs = []
+        self.psd = []
+        self.nb_points = 0
+        self.start_time = time.time()
+
+    def _timestamps(self, n):
+        """Times for n new values. The firmware (2.9.0+) sends a steady
+        SAMPLING_FREQUENCY lines a second, so the values are spaced 1/fs apart,
+        following on from the last one; when that drifts from the clock (a pause,
+        a slow refresh, an older firmware) the run starts again from now."""
+        now = datetime.now()
+        start = now - n * self.tdelta
+        if self.x:
+            follow = self.x[-1]
+            if start - timedelta(seconds=1) < follow <= now:
+                start = follow
+        return [start + (i + 1) * self.tdelta for i in range(n)]
+
     def process_data(self):
-        y_batch = []
-        # get data off the stack. 
+        """Take every value off the queue (each item is the list of numbers on
+        one line; a time series line holds one)."""
+        values = []
         while not self.controller.data_queue.empty():
-            y_batch = self.controller.data_queue.get()
+            item = self.controller.data_queue.get()
+            values.extend(v for v in item if v)
+        if not values:
+            return
+        if self.zi is None:     # filter starts settled on the first value
+            self.zi = signal.lfilter_zi(self.b, self.a) * values[0]
+        filtered, self.zi = signal.lfilter(self.b, self.a, values, zi=self.zi)
 
-        t       = datetime.now()
-        value   = y_batch
-    
-        for i in range(len(y_batch)):
-            value   = y_batch[i]
-            t       = t + self.tdelta
+        self.x.extend(self._timestamps(len(values)))
+        self.y.extend(values)
+        self.y_filtered.extend(filtered.tolist())
+        del self.x[:-self.buffer_size], self.y[:-self.buffer_size], self.y_filtered[:-self.buffer_size]
+        self.nb_points += len(values)
 
-            value = _clean_value(value,self.y)
-
-            if value:
-                #print ('v',len(self.y) )
-                self.y.append(value)
-                self.x.append(t)
-                if len(self.y) > self.buffer_size:
-                    self.y.pop(0)
-                    self.x.pop(0)
-                # Update sliding window
-                new_window = np.append(self.sliding_window[1:], value)
-                self.sliding_window = new_window
-
-                 # Update y_filtered
-                if self.filter_data:
-                    results = signal.lfilter(self.a, self.b, self.sliding_window)
-                    result = results[-1]
-                    self.y_filtered.append(result)
-                    if len(self.y_filtered) > self.buffer_size:
-                        self.y_filtered.pop(0)
-
-            # Update PSD
-            nsperg = NSPERG
-            if len(self.y) < NSPERG:
-                nsperg = len(self.y)
-            # Newer SciPy needs an array here, not a list.
-            self.freqs, self.psd = signal.welch(np.asarray(self.y, dtype=float),
-                                                nperseg=nsperg,
-                                                fs=SAMPLING_FREQUENCY)
-
-        
-        # Log some stats about the data
-        #self._log_stats()     
+        nsperg = min(NSPERG, len(self.y))
+        self.freqs, self.psd = signal.welch(np.asarray(self.y, dtype=float),
+                                            nperseg=nsperg, fs=SAMPLING_FREQUENCY)
 
     def return_layout(self):
 

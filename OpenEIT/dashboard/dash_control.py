@@ -179,6 +179,8 @@ class runGui(object):
                 self.controller.set_board_mode(tab_mode)
             if pathname == '/Imaging':
                 self.imaging_display.sync_dropdowns()
+            if pathname == '/TimeSeries':
+                self.time_series_display.reset()    # a fresh graph, no points from before
             layout = html.Div([self.fwlayout]) #page_not_found.layout
             for mode in mode_names:
                 if pathname == mode.url:

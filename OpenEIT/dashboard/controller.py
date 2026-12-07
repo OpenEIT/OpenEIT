@@ -330,7 +330,9 @@ class Controller:
         handler = self.serial_handler
         if not handler.is_connected() or handler.recording:
             return False
-        if self.board_mode() == letter:
+        # skip only when the board is in it and the dashboard has set itself up for it
+        # (after connecting, the board may still be in a mode the dashboard never sent)
+        if self.board_mode() == letter and (self.serial_getmode() or '').strip() == letter:
             return False
         self.serial_write(letter + '\n')
         return True

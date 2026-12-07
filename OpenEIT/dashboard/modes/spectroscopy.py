@@ -56,8 +56,8 @@ class BISgui(object):
         self.mode = self.controller.serial_getmode()
         print (self.mode)
         # b followed by \r gives bioimpedance spectroscopy data. 
-        self.freqs = [200,500,800,1000,2000,5000,8000,10000,15000,20000,30000,40000,50000,60000,70000]
-        self.psd   = [0,0,0,0,0,0,0,0,0,0,0,0,0,0] 
+        self.freqs = [200,500,800,1000,2000,5000,8000,10000,15000,20000,30000,40000,50000,65000,70000]   # as multifrequency[] in the firmware (65 kHz since fw 2.9.1)
+        self.psd   = [0] * len(self.freqs)
         self.data_dict = {}
         self.data_dict = dict(zip(self.freqs, self.psd))
         self.layout = []
@@ -107,8 +107,8 @@ class BISgui(object):
 
             if len(self.data_dict.keys()) > 0:
                 trace1 = go.Scatter(
-                    x=list(self.data_dict.keys()),
-                    y=list(self.data_dict.values()),
+                    x=sorted(self.data_dict),     # in frequency order
+                    y=[self.data_dict[f] for f in sorted(self.data_dict)],
                     mode='lines',
                     name='PSD',
                     line={'shape': 'spline'},

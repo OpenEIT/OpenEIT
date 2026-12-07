@@ -82,6 +82,28 @@ open it: Time Series, Spectroscopy, Imaging (choose 8, 16 or 32 electrodes on th
 recording, the mode stays as it is and the other tabs are greyed out; the Control tab is always available.
 The Control tab's command box sends any command to the board, for advanced use.
 
+### Control tab
+
+<p align="center">
+	<img src="images/dashboard_control.png" width="800">
+</p>
+
+Choose the board's port and press **Connect**. The line under the buttons shows the board's mode, firmware
+version and how many values it sends per line, and the box below shows its output as it arrives. The
+**Firmware update** section updates the board over the same USB cable.
+
+### Raw tab
+
+<p align="center">
+	<img src="images/dashboard_raw.png" width="800">
+</p>
+
+One measurement in detail, for checking the electrodes, cables and signal levels. Choose the two drive
+electrodes and the two voltage electrodes (1 to 32), or a preset, and press **Capture**. It shows the raw ADC
+samples of the drive current and the voltage, their spectrum, and a table with the amplitude, phase, DC offset,
+noise and the value imaging would report. A longer recording of the voltage or the current (up to 2048
+samples) gives a closer look at noise. When you open another tab, the board goes back to imaging.
+
 ## Tests
 
 The tests use a stand-in for the board, so they need neither a board nor a browser. From this folder:

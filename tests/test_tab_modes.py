@@ -138,6 +138,12 @@ class TabModeTests(unittest.TestCase):
             self.assertEqual(self.board.mode, mode, path)
         self.assertEqual(self.board.sent, ['a', 'b', 'd'])
 
+    def test_time_series_tab_opens_with_an_empty_graph(self):
+        display = self.gui.time_series_display
+        display.x, display.y, display.y_filtered = ['t'], [1.0], [1.0]
+        self.open_tab('/TimeSeries')
+        self.assertEqual((display.x, display.y, display.y_filtered), ([], [], []))
+
     def test_control_tab_leaves_mode_alone(self):
         self.open_tab('/TimeSeries')
         self.board.sent.clear()
@@ -149,6 +155,14 @@ class TabModeTests(unittest.TestCase):
     def test_no_resend_when_already_in_mode(self):
         self.open_tab('/Imaging')          # the board starts in d
         self.assertEqual(self.board.sent, [])
+
+    def test_board_left_in_mode_from_before_is_still_set_up(self):
+        # connecting to a board still in time series from an earlier session:
+        # the dashboard has sent nothing yet, so the tab must still set itself up
+        self.board.fw_info['mode'] = 'a'
+        self.board._mode = ''
+        self.open_tab('/TimeSeries')
+        self.assertEqual(self.controller.serial_getmode().strip(), 'a')
 
     def test_mode_stays_while_recording(self):
         self.board.recording = True
