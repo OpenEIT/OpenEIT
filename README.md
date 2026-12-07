@@ -81,6 +81,9 @@ Connect to the board on the **Control** tab. Each of the other tabs puts the boa
 open it: Time Series, Spectroscopy, Imaging (choose 8, 16 or 32 electrodes on the tab) and Raw. While
 recording, the mode stays as it is and the other tabs are greyed out; the Control tab is always available.
 The Control tab's command box sends any command to the board, for advanced use.
+The Imaging tab draws each new image as it arrives, up to about 30 a second. With firmware 2.14.0 that is every
+frame at 16 electrodes (6 a second) and 32 (one every 0.77 s), and about 32 of the 35 frames a second at 8.
+With older firmware, 16-electrode frames reach the PC three at a time and the picture changes about twice a second.
 
 ### Control tab
 

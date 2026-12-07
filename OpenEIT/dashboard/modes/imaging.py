@@ -10,6 +10,8 @@ import dash
 from dash.dependencies import Input, Output, State
 from dash import dcc
 from dash import html
+from dash import Patch
+import time
 # import plotly.plotly as py
 import plotly as py
 from plotly.graph_objs import *
@@ -31,10 +33,15 @@ from plotly.graph_objs import graph_objs
 
 PORT    = 8050
 S_TO_MS = 1000
-# The board sends a 16-electrode frame about every 0.36 s (firmware 2.10+).
-# Each refresh shows the newest image and skips older ones, and redraws nothing
-# when nothing changed, so a short interval keeps up without extra work.
-PLOT_REFRESH_INTERVAL = 0.25 * S_TO_MS
+# With firmware 2.13 the board sends 8-electrode frames about every 29 ms,
+# 16-electrode every 0.164 s and 32-electrode every 0.77 s. Each refresh shows
+# the newest image and skips older ones, redraws nothing when nothing changed
+# (a check takes a few ms), and otherwise sends only the new colours, so a
+# short interval keeps up: about 32 of the 35 8-electrode frames a second.
+PLOT_REFRESH_INTERVAL = 0.03 * S_TO_MS
+# The histogram under the image is redrawn at most this often (seconds), so the
+# browser's time goes to the image when frames come fast (8 electrodes).
+HIST_MIN_PERIOD = 0.25
 
 # _LOGGER = logging.getLogger(__name__)
 # _LOGGER.setLevel(logging.DEBUG)
@@ -89,6 +96,7 @@ class Tomogui(object):
         self.img_skipped = 0          # older images dropped because a newer one was waiting
         self._last_plot_key = None
         self._last_hist_key = None
+        self._last_hist_time = 0.0
 
     # Get's new data off the serial port. 
     def process_data(self):
@@ -112,6 +120,17 @@ class Tomogui(object):
         if n > 1:
             logger.debug('imaging: showed the newest of %d queued images', n)
         return True
+
+    @staticmethod
+    def face_colors(img, simplices, colormap, vmin, vmax):
+        """'rgb(r,g,b)' for each triangle, from the mean of its three corners,
+        as map_z2color does one at a time (vectorised: 8-electrode frames come
+        about 35 times a second)."""
+        zmean = np.asarray(img, dtype=float)[np.asarray(simplices)].mean(axis=1)
+        span = float(vmax - vmin) if vmax > vmin else 1.0
+        t = np.clip((zmean - vmin) / span, 0.0, 1.0)
+        rgb = (np.asarray(colormap(t))[:, :3] * 255 + 0.5).astype(int)
+        return ['rgb({},{},{})'.format(r, g, b) for r, g, b in rgb]
 
     def _plot_key(self):
         """What the image depends on: an unchanged key means nothing to redraw."""
@@ -321,6 +340,9 @@ class Tomogui(object):
                                 'displayModeBar': False
                             }
                         ),
+                        # which mesh this page's figure holds ('16-jac'), so later
+                        # refreshes can send only the colours; empty on a new page
+                        dcc.Store(id='img-mesh'),
                         dcc.Interval(
                         id='interval-component',
                         interval=PLOT_REFRESH_INTERVAL,
@@ -491,9 +513,10 @@ class Tomogui(object):
                 tooltip={'placement': 'bottom', 'always_visible': False}))
 
         @self.app.callback(
-            Output('live-update-image', 'figure'),
-            [Input('interval-component', 'n_intervals')])
-        def update_graph_scatter(n):
+            [Output('live-update-image', 'figure'), Output('img-mesh', 'data')],
+            [Input('interval-component', 'n_intervals')],
+            [State('img-mesh', 'data')])
+        def update_graph_scatter(n, shown):
             # update the data queue. 
             if self.run_file is True: 
                if self.controller.step_file():
@@ -508,8 +531,19 @@ class Tomogui(object):
 
             # nothing new since the last drawing: leave the browser's figure as it is
             key = self._plot_key()
-            if n and key == self._last_plot_key:
-                return dash.no_update
+            if self.algorithm == 'greit':
+                mesh_id = '{}-greit'.format(self.controller.n_el)
+            else:
+                # The mesh itself, read once here and used for the whole drawing.
+                # After the electrode count changes, the controller switches n_el
+                # at once but its mesh only when the new reconstruction is set
+                # up, so a label from the settings could name a mesh the figure
+                # does not have, and colours would land on the wrong triangles.
+                mx, my, mtri, mel = self.controller.plot_params()
+                mtri = np.asarray(mtri)
+                mesh_id = '{}-{}-{}-{}'.format(self.algorithm, len(mx), len(mtri), int(mtri.sum()))
+            if shown == mesh_id and key == self._last_plot_key:
+                return dash.no_update, dash.no_update
             self._last_plot_key = key
 
             if self.algorithm  == 'greit':
@@ -589,32 +623,35 @@ class Tomogui(object):
                             )
                         )
 
-                if self.img is None or (len(self.el_pos) != self.controller.n_el):
-                    self.x,self.y,self.tri,self.el_pos = self.controller.plot_params()
-                    self.img = np.zeros(self.x.shape[0]) 
-                    self.img[1] = 2.0
-
-
-                simplices=self.tri
+                self.x, self.y, self.tri, self.el_pos = mx, my, mtri, mel
+                simplices = mtri
                 colormap = cm.plasma # specify the colormap
-                if len(self.img) == 0: 
-                    self.img = np.zeros(self.x.shape[0]) 
-                    self.img[1] = 2.0
+                img = self.img
+                if img is None or len(img) != len(mx):
+                    # no image yet, or one made on the previous mesh: draw the
+                    # mesh with a placeholder until an image for it arrives
+                    img = np.zeros(len(mx))
+                    img[1] = 2.0
+                    self._last_plot_key = None      # draw again on the next refresh
 
-                points3D = np.vstack((self.x,self.y,self.img)).T
-                tri_vertices=map(lambda index: points3D[index], simplices)# vertices of the surface triangles     
-                zmean=[np.mean(tri[:,2]) for tri in tri_vertices ]# mean values of z-coordinates of 
-                                                                  #triangle vertices
-                min_zmean, max_zmean = self.color_range()
-                facecolor=[self.map_z2color(zz,  colormap, min_zmean, max_zmean) for zz in zmean]
+                lo, hi = self.color_range()
+                facecolor = self.face_colors(img, simplices, colormap, lo, hi)
+
+                # Same mesh as the figure this page already has: send only the
+                # new colours instead of the whole figure (35 KB at 16 electrodes).
+                if shown == mesh_id:
+                    patch = Patch()
+                    patch['data'][0]['facecolor'] = facecolor
+                    return patch, dash.no_update
+
                 I,J,K=self.tri_indices(simplices)
-                self.zoro = np.zeros(len(self.img))
+                self.zoro = np.zeros(len(mx))
 
                 data = [
-                    go.Mesh3d(x=self.x,y=self.y,z=self.zoro,facecolor = facecolor,i=I,j=J,k=K,name='')
+                    go.Mesh3d(x=mx,y=my,z=self.zoro,facecolor = facecolor,i=I,j=J,k=K,name='')
                 ]
 
-            return {'data': data, 'layout': layout}
+            return {'data': data, 'layout': layout}, mesh_id
 
         @self.app.callback(
             Output('live-update-histogram', 'figure'),
@@ -623,7 +660,11 @@ class Tomogui(object):
             key = self._plot_key()
             if n and key == self._last_hist_key:
                 return dash.no_update
+            now = time.monotonic()
+            if n and now - self._last_hist_time < HIST_MIN_PERIOD:
+                return dash.no_update       # drawn on a later refresh
             self._last_hist_key = key
+            self._last_hist_time = now
 
             flatimg = [0,1,0]
             #data = [go.Histogram(x=flatimg)]

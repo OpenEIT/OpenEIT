@@ -37,6 +37,35 @@ RX_CHAR_UUID      = uuid.UUID('6E400003-B5A3-F393-E0A9-E50E24DCCA9E')
 logger = logging.getLogger(__name__)
 
 
+def deliver_each_line(ser):
+    """Ask a Windows FTDI USB serial port to pass each line on as soon as it ends.
+
+    The board prints its values while it measures, so the data never pauses
+    for the driver's 16 ms latency timer, and the PC received nothing until a
+    4 KB USB block had filled: three 16-electrode frames at a time, every half
+    second, so the Imaging tab could show only about 2 images a second. With
+    the newline as the FTDI event character, the chip sends its buffer at the
+    end of every line, and frames arrive one by one as the board sends them.
+    Returns True if it was set. Other systems and drivers are left as they are.
+    """
+    if platform != 'win32':
+        return False
+    try:
+        import ctypes
+        from serial import win32
+        dcb = win32.DCB()
+        if not win32.GetCommState(ser._port_handle, ctypes.byref(dcb)):
+            return False
+        dcb.EvtChar = b'\n'
+        if not win32.SetCommState(ser._port_handle, ctypes.byref(dcb)):
+            return False
+        EV_RXFLAG = 0x0002          # enables the event character
+        return bool(ctypes.windll.kernel32.SetCommMask(ser._port_handle, EV_RXFLAG))
+    except Exception as err:        # not fatal: frames then arrive in blocks
+        logger.warning('could not set the line event character: %s', err)
+        return False
+
+
 def parse_any_line(line, mode):  
 
     items = []
@@ -284,6 +313,7 @@ class SerialHandler:
 
                 try:
                     ser.open()
+                    deliver_each_line(ser)
                     # on connect, write the mode from the config file. 
                     #ser.write(self._mode.encode())
                     #print ('writing mode to device')

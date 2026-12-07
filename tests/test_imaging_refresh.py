@@ -72,8 +72,42 @@ class ImagingRefreshTests(unittest.TestCase):
         self.assertNotEqual(key, self.gui._plot_key())
 
     def test_refresh_is_faster_than_the_frame_rate(self):
-        # a 16-electrode frame takes about 0.36 s at the firmware defaults
-        self.assertLess(imaging.PLOT_REFRESH_INTERVAL, 360)
+        # a 16-electrode frame takes about 0.164 s at the firmware 2.13 defaults
+        self.assertLess(imaging.PLOT_REFRESH_INTERVAL, 164)
+
+
+class FaceColourTests(unittest.TestCase):
+
+    def test_matches_the_one_at_a_time_colours(self):
+        import matplotlib.cm as cm
+        rng = np.random.default_rng(1)
+        img = rng.random(50)
+        tri = rng.integers(0, 50, (80, 3))
+        fast = imaging.Tomogui.face_colors(img, tri, cm.plasma, 0.1, 0.9)
+        slow = [imaging.Tomogui.map_z2color(None, np.mean(img[t]), cm.plasma, 0.1, 0.9) for t in tri]
+        self.assertEqual(fast, slow)
+
+
+class LineDeliveryTests(unittest.TestCase):
+    """The serial port is asked to pass on each line as it ends (Windows FTDI)."""
+
+    def test_other_systems_are_left_alone(self):
+        from OpenEIT.backend import serialhandler
+        saved = serialhandler.platform
+        try:
+            serialhandler.platform = 'linux'
+            self.assertFalse(serialhandler.deliver_each_line(object()))
+        finally:
+            serialhandler.platform = saved
+
+    def test_a_port_without_a_handle_is_not_fatal(self):
+        from OpenEIT.backend import serialhandler
+        saved = serialhandler.platform
+        try:
+            serialhandler.platform = 'win32'
+            self.assertFalse(serialhandler.deliver_each_line(object()))
+        finally:
+            serialhandler.platform = saved
 
 
 if __name__ == '__main__':
