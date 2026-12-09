@@ -1,6 +1,6 @@
 # OpenEIT Dashboard
 
-> **New firmware, December 2026:** Spectra firmware 2.15.0 brings much faster imaging, time series at 100 values a second, a Raw tab, and firmware updates over USB from the dashboard. Boards with the original firmware need a one-time J-Link install. See the [announcement](https://github.com/OpenEIT/OpenEIT/discussions/63) and [how to update](https://openeit.github.io/docs/html/tutorial4-firmwareupdate.html).
+> **New firmware, December 2026:** Spectra firmware 2.15.0 brings much faster imaging, time series at 100 values a second, a Raw tab, and firmware updates over USB from the dashboard. Boards with the original firmware need a one-time J-Link install. Download it from the [firmware release](https://github.com/OpenEIT/Firmware/releases/latest); see the [announcement](https://github.com/OpenEIT/OpenEIT/discussions/63) and [how to update](https://openeit.github.io/docs/html/tutorial4-firmwareupdate.html).
 
 Biomedical Imaging has previously been expensive and near impossible to hack and experiment with. If more people experimented and understood how imaging works we could move it forward much faster and make these transformative technologies available to everyone. OpenEIT(EIT is for electrical impedance tomography) uses non-ionizing AC current to recreate an image of any conductive material, such as your lungs, arm or head, using the same tomographic reconstruction technique as a CATSCAN. The PCB is only 2" square, with bluetooth, making it a portable and hackable way to do biomedical imaging!
 
