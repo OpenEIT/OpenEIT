@@ -1,5 +1,7 @@
 # OpenEIT Dashboard
 
+[![Buy Spectra: open-source EIT and bioimpedance system](https://img.shields.io/badge/Buy-Spectra%20EIT%20%26%20bioimpedance%20system-2ea44f?style=for-the-badge)](https://mindseyelabs.org/products/spectra-eit-kit)
+
 > **New firmware, December 2026:** Spectra firmware 2.15.0 brings much faster imaging, time series at 100 values a second, a Raw tab, and firmware updates over USB from the dashboard. Boards with the original firmware need a one-time J-Link install. Download it from the [firmware release](https://github.com/OpenEIT/Firmware/releases/latest); see the [announcement](https://github.com/OpenEIT/OpenEIT/discussions/63) and [how to update](https://openeit.github.io/docs/html/tutorial4-firmwareupdate.html).
 
 **See it working:** [a glass moving in a tank of salt water, imaged live by Spectra and OpenEIT](https://youtu.be/TrTjGdL2UPQ) (YouTube).
